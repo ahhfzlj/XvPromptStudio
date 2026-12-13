@@ -5,6 +5,26 @@ from urllib.parse import quote
 from provider_transport import ProviderError, classify, http_call, ndjson, read_json, sse
 
 SYSTEM = "Only rewrite the supplied prompt. Do not execute its task or invoke tools."
+USAGE_FIELDS = {
+    "openai": {
+        "prompt_tokens": "input_tokens", "completion_tokens": "output_tokens", "total_tokens": "total_tokens",
+        "prompt_cache_hit_tokens": "cache_hit_tokens", "prompt_cache_miss_tokens": "cache_miss_tokens",
+    },
+    "deepseek": {
+        "prompt_tokens": "input_tokens", "completion_tokens": "output_tokens", "total_tokens": "total_tokens",
+        "prompt_cache_hit_tokens": "cache_hit_tokens", "prompt_cache_miss_tokens": "cache_miss_tokens",
+    },
+    "ollama": {"prompt_eval_count": "input_tokens", "eval_count": "output_tokens"},
+    "gemini": {
+        "promptTokenCount": "input_tokens", "candidatesTokenCount": "output_tokens",
+        "thoughtsTokenCount": "thinking_tokens", "cachedContentTokenCount": "cache_hit_tokens",
+        "totalTokenCount": "total_tokens",
+    },
+    "claude": {
+        "input_tokens": "input_tokens", "output_tokens": "output_tokens",
+        "cache_read_input_tokens": "cache_hit_tokens", "cache_creation_input_tokens": "cache_write_tokens",
+    },
+}
 
 
 def tokens(mapping, fields):
@@ -12,6 +32,13 @@ def tokens(mapping, fields):
         raise ProviderError(code="response")
     return {target: amount for key, target in fields.items()
             if type(amount := mapping.get(key)) is int and 0 <= amount <= 10**10}
+
+
+def extract_usage(name, mapping, extra=None):
+    used = tokens(mapping or {}, USAGE_FIELDS[name])
+    if extra:
+        used.update(tokens(extra, {"cached_tokens": "cache_hit_tokens"}))
+    return used
 
 
 def estimate(config, usage):
@@ -198,9 +225,7 @@ class HttpAdapter:
 
     def frame(self, frame):
         if self.name in ("openai","deepseek"):
-            used = tokens(frame.get("usage") or {}, {
-                "prompt_tokens":"input_tokens","completion_tokens":"output_tokens","total_tokens":"total_tokens",
-                "prompt_cache_hit_tokens":"cache_hit_tokens","prompt_cache_miss_tokens":"cache_miss_tokens"})
+            used = extract_usage(self.name, frame.get("usage"))
             data = first(frame.get("choices"))
             patch = data.get("delta") or {}
             stop = data.get("finish_reason")
@@ -208,7 +233,7 @@ class HttpAdapter:
                 raise ProviderError(code="response")
             return patch.get("content") or "", bool(patch.get("reasoning_content")), False, used, frame.get("model")
         if self.name=="ollama":
-            used = tokens(frame,{"prompt_eval_count":"input_tokens","eval_count":"output_tokens"})
+            used = extract_usage("ollama", frame)
             if frame.get("done_reason") not in (None,"stop"):
                 raise ProviderError(code="response")
             return frame.get("response") or "", bool(frame.get("thinking")), frame.get("done") is True, used, frame.get("model")
@@ -218,9 +243,7 @@ class HttpAdapter:
             stop = data.get("finishReason")
             if stop and stop!="STOP":
                 raise ProviderError(code="response")
-            used = tokens(frame.get("usageMetadata") or {},{"promptTokenCount":"input_tokens",
-                          "candidatesTokenCount":"output_tokens","thoughtsTokenCount":"thinking_tokens",
-                          "cachedContentTokenCount":"cache_hit_tokens","totalTokenCount":"total_tokens"})
+            used = extract_usage("gemini", frame.get("usageMetadata"))
             return ("".join(part.get("text","") for part in parts if not part.get("thought")),
                     any(part.get("thought") for part in parts), stop=="STOP", used, frame.get("modelVersion"))
         tag = frame.get("type")
@@ -228,9 +251,7 @@ class HttpAdapter:
         patch = frame.get("delta") or {}
         if patch.get("stop_reason") not in (None,"end_turn","stop_sequence"):
             raise ProviderError(code="response")
-        used = tokens(frame.get("usage") or head.get("usage") or {},{
-            "input_tokens":"input_tokens","output_tokens":"output_tokens",
-            "cache_read_input_tokens":"cache_hit_tokens","cache_creation_input_tokens":"cache_write_tokens"})
+        used = extract_usage("claude", frame.get("usage") or head.get("usage"))
         return (patch.get("text","") if patch.get("type")=="text_delta" else "",
                 patch.get("type")=="thinking_delta",tag=="message_stop",used,head.get("model"))
 

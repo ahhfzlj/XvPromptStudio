@@ -7,64 +7,9 @@ const {once} = require('node:events');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const {test} = require('node:test');
-const {setTimeout: pause} = require('node:timers/promises');
+const {root, edge, pause, until, connect, stopProcess: stop} = require('./edge_harness.cjs');
 
-const root=path.resolve(__dirname,'..');
 const proof=path.join(root,'build','.proof');
-const edge=process.env.XV_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-
-async function until(check,label,timeout=7000) {
-  const end=Date.now()+timeout;
-  do {
-    const value=await check();
-    if (value) return value;
-    await pause(40);
-  } while (Date.now()<end);
-  throw new Error('Timed out: '+label);
-}
-
-async function connect(profile) {
-  const port=await until(async ()=>{
-    try { return (await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0]; }
-    catch { return ''; }
-  },'Edge debugging port');
-  const pages=await fetch('http://127.0.0.1:'+port+'/json/list').then(r=>r.json());
-  const ws=new WebSocket(pages.find(page=>page.type==='page').webSocketDebuggerUrl);
-  await once(ws,'open',{signal:AbortSignal.timeout(5000)});
-  let sequence=0;
-  const pending=new Map(), handles=new Map();
-  ws.addEventListener('message',({data})=>{
-    const msg=JSON.parse(data);
-    if (msg.method) handles.get(msg.method)?.(msg.params);
-    const task=pending.get(msg.id);
-    if (task) {
-      pending.delete(msg.id);
-      clearTimeout(task.timer);
-      if (msg.error) task.reject(new Error(JSON.stringify(msg.error)));
-      else task.resolve(msg.result);
-    }
-  });
-  const send=(method,params={})=>new Promise((resolve,reject)=>{
-    const id=++sequence;
-    const timer=setTimeout(()=>{pending.delete(id);reject(new Error(method+' timed out'));},10000);
-    pending.set(id,{timer,resolve,reject});
-    ws.send(JSON.stringify({id,method,params}));
-  });
-  const run=async (fn,...args)=>{
-    const {result,exceptionDetails}=await send('Runtime.evaluate',{
-      expression:'('+fn.toString()+')(...'+JSON.stringify(args)+')',awaitPromise:true,returnByValue:true});
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
-    return result.value;
-  };
-  return {send,run,on:(type,handler)=>handles.set(type,handler),close:()=>ws.close()};
-}
-
-async function stop(process) {
-  if (!process || process.exitCode!==null || process.killed) return;
-  const stopped=once(process,'exit',{signal:AbortSignal.timeout(4500)});
-  process.kill();
-  await stopped;
-}
 
 test('XV-005 motion and learning details in Edge',{timeout:110000},async suite=>{
   await fs.mkdir(proof,{recursive:true});

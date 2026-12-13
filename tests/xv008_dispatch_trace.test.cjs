@@ -2,61 +2,12 @@
 
 const assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
-const {once} = require('node:events');
 const fs = require('node:fs/promises');
-
 const path = require('node:path');
 const {test} = require('node:test');
-const {setTimeout:pause} = require('node:timers/promises');
+const {root, edge, once, pause, until, connect} = require('./edge_harness.cjs');
 
-const root = path.resolve(__dirname,'..');
 const proof = process.env.XV008_DISPATCH_PROOF || path.join(root,'build','.proof');
-const edge = process.env.XV_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-
-async function until(probe,description,timeout=6500) {
-  const end=Date.now()+timeout;
-  do {
-    const value=await probe();
-    if (value) return value;
-    await pause(25);
-  } while (Date.now()<end);
-  throw new Error('Timed out: '+description);
-}
-
-async function connect(profile) {
-  const port=await until(async ()=>{
-    try {return (await fs.readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];}
-    catch {return '';}
-  },'Edge debugging port');
-  const pages=await fetch('http://127.0.0.1:'+port+'/json/list').then(response=>response.json());
-  const ws=new WebSocket(pages.find(page=>page.type==='page').webSocketDebuggerUrl);
-  await once(ws,'open',{signal:AbortSignal.timeout(5000)});
-  let id=0;
-  const pending=new Map(), events=new Map();
-  ws.addEventListener('message',({data})=>{
-    const msg=JSON.parse(data);
-    if (msg.method) events.get(msg.method)?.(msg.params);
-    const item=pending.get(msg.id);
-    if (!item) return;
-    pending.delete(msg.id);
-    clearTimeout(item.timer);
-    if (msg.error) item.reject(new Error(JSON.stringify(msg.error)));
-    else item.resolve(msg.result);
-  });
-  const send=(method,params={})=>new Promise((resolve,reject)=>{
-    const request=++id;
-    const timer=setTimeout(()=>{pending.delete(request);reject(new Error(method+' timed out'));},10000);
-    pending.set(request,{timer,resolve,reject});
-    ws.send(JSON.stringify({id:request,method,params}));
-  });
-  const run=async (fn,...args)=>{
-    const {result,exceptionDetails}=await send('Runtime.evaluate',{
-      expression:'('+fn.toString()+')(...'+JSON.stringify(args)+')',awaitPromise:true,returnByValue:true});
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
-    return result.value;
-  };
-  return {send,run,on:(name,handler)=>events.set(name,handler),close:()=>ws.close()};
-}
 
 
 test('XV-008-Dispatch shows seven factual Skill stages in Edge', {timeout:45000}, async()=>{

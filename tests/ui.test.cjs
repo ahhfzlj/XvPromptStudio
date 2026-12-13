@@ -2,25 +2,12 @@
 
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { once } = require('node:events');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { test } = require('node:test');
-const { setTimeout: delay } = require('node:timers/promises');
+const { root, edge, pause: delay, until: waitFor, connect: devTools, stopProcess: stop } = require('./edge_harness.cjs');
 
-const root = path.join(__dirname, '..');
 const proof = path.join(root, 'build', '.proof');
-const edge = process.env.XV_EDGE || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-
-async function waitFor(check, label, timeout = 6500) {
-  const end = Date.now() + timeout;
-  do {
-    const value = await check();
-    if (value) return value;
-    await delay(65);
-  } while (Date.now() < end);
-  throw new Error('Timed out: ' + label);
-}
 
 function startServer(profile) {
   const process = spawn(path.join(root, '.venv', 'Scripts', 'python.exe'),
@@ -39,56 +26,6 @@ function startServer(profile) {
   });
   process.stderr.on('data', (part) => { output += part.toString('utf8'); });
   return { url, process };
-}
-
-async function devTools(profile) {
-  const port = await waitFor(async () => {
-    try {
-      return (await fs.readFile(path.join(profile, 'DevToolsActivePort'), 'utf8')).split(/\r?\n/)[0];
-    } catch {
-      return '';
-    }
-  }, 'Edge DevTools port', 10000);
-  const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
-  const socket = new WebSocket(targets.find(({type}) => type === 'page').webSocketDebuggerUrl);
-  await once(socket, 'open', {signal: AbortSignal.timeout(5000)});
-  const pending = new Map();
-  const listeners = new Map();
-  let id = 0;
-  socket.addEventListener('message', ({data}) => {
-    const message = JSON.parse(data);
-    if (message.method) listeners.get(message.method)?.(message.params);
-    const request = pending.get(message.id);
-    if (!request) return;
-    pending.delete(message.id);
-    clearTimeout(request.timer);
-    if (message.error) request.reject(new Error(JSON.stringify(message.error)));
-    else request.resolve(message.result);
-  });
-  function send(method, params = {}) {
-    return new Promise((resolve, reject) => {
-      const requestId = ++id;
-      const timer = setTimeout(() => { pending.delete(requestId); reject(new Error(method + ' timed out')); }, 5000);
-      pending.set(requestId, {resolve, reject, timer});
-      socket.send(JSON.stringify({id: requestId, method, params}));
-    });
-  }
-  async function run(fn, ...args) {
-    const {result, exceptionDetails} = await send('Runtime.evaluate', {
-      expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')',
-      returnByValue: true, awaitPromise: true
-    });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description || exceptionDetails.text);
-    return result.value;
-  }
-  return {run, send, on: (method, listener) => listeners.set(method, listener), close: () => socket.close()};
-}
-
-async function stop(process) {
-  if (!process || process.exitCode !== null || process.killed) return;
-  const exited = once(process, 'exit', {signal: AbortSignal.timeout(4500)});
-  process.kill();
-  await exited;
 }
 
 test('Xv V2 browser workflow with a local model fixture', {timeout: 95000}, async (suite) => {

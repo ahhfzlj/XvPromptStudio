@@ -545,11 +545,8 @@ function paintPreferences(data) {
       el('div',{class:'section-heading'},el('h3',{},item.title),el('label',{class:'check-row'},toggle,'启用')),
       el('p',{},item.description),item.scope ? el('small',{},item.scope) : null,
       el('div',{class:'actions'},button('编辑',()=>editPreference(item)),
-        button('删除',()=>openDialog('删除审美偏好',el('p',{},'确认删除「'+item.title+'」？'),
-          button('确认删除',async()=>{
-            await changePreference({action:'delete',id:item.id});
-            closeDialog();
-          },'destructive')),'quiet')));
+        button('删除',()=>confirmDialog('删除审美偏好','确认删除「'+item.title+'」？','确认删除',
+          ()=>changePreference({action:'delete',id:item.id})),'quiet')));
   });
   $('#preference-list').replaceChildren(...(rows.length ? rows : [empty('尚未保存审美偏好')]));
 }
@@ -742,14 +739,11 @@ function updateSkill(skill) {
 }
 
 function deleteSkill(skill) {
-  openDialog('删除 Skill',
-    el('p',{},'确认删除 '+skill.name+'？'),
-    button('确认删除',async ()=>{
-      await api('skills/delete',{id:skill.id,confirmed:true});
-      closeDialog();
-      await renderSkills();
-      queueSkillPreview();
-    },'destructive'));
+  confirmDialog('删除 Skill','确认删除 '+skill.name+'？','确认删除',async ()=>{
+    await api('skills/delete',{id:skill.id,confirmed:true});
+    await renderSkills();
+    queueSkillPreview();
+  });
 }
 
 async function renderSkills() {
@@ -1374,6 +1368,14 @@ async function renderKb() {
   }
 }
 
+function confirmDialog(title, message, label, onConfirm, style = 'destructive') {
+  openDialog(title, el('p', {}, message), button(label, async () => {
+    const after = await onConfirm();
+    closeDialog();
+    if (typeof after === 'function') await after();
+  }, style));
+}
+
 function openDialog(title, ...content) {
   activeDropdown?.close(true);
   closingDropdown?.close(true);
@@ -1449,16 +1451,16 @@ function entryCard(item) {
     button('复制', () => copy(item.body), 'primary')), 'quiet'));
   actions.append(button('复制', () => copy(item.body), 'quiet'), button('复用', () => useEntry(item)));
   if (item.kind !== 'history') actions.append(button('编辑', () => editEntry(item.kind, item), 'quiet'));
-  actions.append(button('删除', () => openDialog('删除' + typeLabels[item.kind],
-    el('p', {}, '将从本机移除「' + item.title + '」。'),
-    button('确认删除', async () => {
+  actions.append(button('删除', () => confirmDialog('删除' + typeLabels[item.kind],
+    '将从本机移除「' + item.title + '」。', '确认删除', async () => {
       await api('delete', {id: item.id});
-      closeDialog();
-      const version = state.libraryRequest;
-      const positions = await dismissEntry(card);
-      if (state.view === 'library' && version === state.libraryRequest) await renderLibrary(positions);
-      toast('已删除');
-    }, 'destructive')), 'quiet'));
+      return async () => {
+        const version = state.libraryRequest;
+        const positions = await dismissEntry(card);
+        if (state.view === 'library' && version === state.libraryRequest) await renderLibrary(positions);
+        toast('已删除');
+      };
+    }), 'quiet'));
   card.append(actions);
   return card;
 }
@@ -2087,11 +2089,11 @@ function events() {
     toast(value.status);
   }));
   $('#list-models').addEventListener('click',()=>safe(refreshModels));
-  $('#clear-key').addEventListener('click',()=>openDialog('清除保存的 API 密钥',
-    el('p',{},'清除后如需重新接入，请再次填写。'),
-    button('确认清除',async ()=>{
-      await api('secrets/clear',{});closeDialog();await loadSettings();toast('密钥已清除');
-    },'destructive')));
+  $('#clear-key').addEventListener('click',()=>confirmDialog('清除保存的 API 密钥',
+    '清除后如需重新接入，请再次填写。','确认清除',async ()=>{
+      await api('secrets/clear',{});
+      return async ()=>{await loadSettings();toast('密钥已清除');};
+    }));
   $('#export').addEventListener('click',()=>safe(async ()=>backupDownload(await api('backup'))));
   $('#import').addEventListener('click',()=>$('#backup-file').click());
   $('#backup-file').addEventListener('change',()=>{
