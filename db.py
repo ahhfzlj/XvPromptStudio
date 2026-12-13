@@ -10,6 +10,7 @@ import uuid
 
 from engine import text
 from optimizer_context import options as optimization_options
+from sqlite_util import SqliteHandle
 
 KINDS = ("favorite", "template", "history")
 IDENTIFIER = re.compile(r"[a-f0-9]{32}|[a-f0-9]{64}")
@@ -60,11 +61,33 @@ def checked_entry(data, required_kind=None):
     return kind, title, body, clean_draft(data.get("draft"))
 
 
+def _clone_draft(draft):
+    if not isinstance(draft, dict):
+        return {}
+    out = dict(draft)
+    for k in ("answers", "optimization"):
+        if isinstance(out.get(k), dict):
+            out[k] = dict(out[k])
+    for k in ("principles", "terms"):
+        if isinstance(out.get(k), list):
+            out[k] = list(out[k])
+    return out
+
+
+def _clone_entry(row):
+    return {**row, "draft": _clone_draft(row["draft"])}
+
+
 class Store:
     def __init__(self, root):
         root = Path(root)
         root.mkdir(parents=True, exist_ok=True)
         self.path = root / "xv.sqlite3"
+        self._db = SqliteHandle(self.path)
+        self._cache_version = None
+        self._list_cache = {}
+        self._notes_cache = None
+        self._settings_cache = None
         with self.connection() as conn:
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS entries (
@@ -84,15 +107,20 @@ class Store:
                 );
             """)
 
-    @contextmanager
     def connection(self):
-        conn = sqlite3.connect(self.path, timeout=5.0)
-        conn.row_factory = sqlite3.Row
-        try:
-            with conn:
-                yield conn
-        finally:
-            conn.close()
+        return self._db.connection()
+
+    def close(self):
+        self._db.close()
+
+    def _sync_cache(self):
+        ver = self._db.version()
+        if ver != self._cache_version:
+            self._cache_version = ver
+            self._list_cache.clear()
+            self._notes_cache = None
+            self._settings_cache = None
+        return ver
 
     @staticmethod
     def entry(row):
@@ -104,18 +132,33 @@ class Store:
         if kind and kind not in KINDS:
             raise ValueError("无效的记录类型。")
         terms = text(query, 200).casefold().split()
-        with self.connection() as conn:
-            rows = conn.execute("""
-                SELECT * FROM entries WHERE (? = '' OR kind = ?)
-                ORDER BY updated DESC, id
-            """, (kind, kind))
-            if terms:
-                rows = (row for row in rows if all(
-                    word in (row["title"] + " " + row["body"]).casefold() for word in terms
-                ))
-            from itertools import islice
-            entries = [self.entry(row) for row in islice(rows, offset, offset + 101)]
-        return {"items": entries[:100], "more": len(entries) > 100}
+        key = (kind, tuple(terms), offset)
+        with self._db.lock:
+            self._sync_cache()
+            cached = self._list_cache.get(key)
+            if cached is None:
+                with self.connection() as conn:
+                    if not terms:
+                        rows = conn.execute("""
+                            SELECT * FROM entries WHERE (? = '' OR kind = ?)
+                            ORDER BY updated DESC, id LIMIT 101 OFFSET ?
+                        """, (kind, kind, offset)).fetchall()
+                        entries = [self.entry(row) for row in rows]
+                    else:
+                        rows = conn.execute("""
+                            SELECT * FROM entries WHERE (? = '' OR kind = ?)
+                            ORDER BY updated DESC, id
+                        """, (kind, kind))
+                        filtered = (row for row in rows if all(
+                            word in (row["title"] + " " + row["body"]).casefold() for word in terms
+                        ))
+                        from itertools import islice
+                        entries = [self.entry(row) for row in islice(filtered, offset, offset + 101)]
+                cached = {"items": entries[:100], "more": len(entries) > 100}
+                if len(self._list_cache) >= 64:
+                    self._list_cache.clear()
+                self._list_cache[key] = cached
+            return {"items": [_clone_entry(row) for row in cached["items"]], "more": cached["more"]}
 
     def save(self, data):
         kind, title, body, draft = checked_entry(data)
@@ -173,9 +216,15 @@ class Store:
             conn.execute("DELETE FROM compile_runs WHERE id=?", (entry_id,))
 
     def notes(self):
-        with self.connection() as conn:
-            rows = conn.execute("SELECT * FROM notes").fetchall()
-        return {row["source_id"]: {"note": row["note"], "bookmarked": bool(row["bookmarked"])} for row in rows}
+        with self._db.lock:
+            self._sync_cache()
+            if self._notes_cache is None:
+                with self.connection() as conn:
+                    rows = conn.execute("SELECT * FROM notes").fetchall()
+                self._notes_cache = {
+                    row["source_id"]: {"note": row["note"], "bookmarked": bool(row["bookmarked"])} for row in rows
+                }
+            return {k: dict(v) for k, v in self._notes_cache.items()}
 
     def set_note(self, source_id, note, bookmarked):
         if not isinstance(source_id, str) or not SOURCE_ID.fullmatch(source_id):
@@ -202,8 +251,14 @@ class Store:
                             for name,config in raw.items() if isinstance(config,dict)}}
 
     def settings_profiles(self):
-        with self.connection() as conn:
-            return self.read_profiles(conn)
+        with self._db.lock:
+            self._sync_cache()
+            if self._settings_cache is None:
+                with self.connection() as conn:
+                    self._settings_cache = self.read_profiles(conn)
+            c = self._settings_cache
+            return {"active_provider": c["active_provider"], "enabled": c["enabled"],
+                    "profiles": {k: dict(v) for k, v in c["profiles"].items()}}
 
     def settings(self):
         value = self.settings_profiles()
@@ -218,6 +273,7 @@ class Store:
             settings["active_provider"],settings["enabled"] = active,value["enabled"]
             settings["profiles"][active] = {key:entry for key,entry in value.items() if key not in ("provider","enabled")}
             conn.execute("INSERT OR REPLACE INTO settings VALUES ('ai',?)",(serialized(settings),))
+            self._db.bump()
 
     def backup(self):
         with self.connection() as conn:

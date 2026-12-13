@@ -43,6 +43,25 @@ def complexity(value):
     return "light" if len(value)<40 and not re.search(r"并且|不能|不要|以及|同时",value) else "standard"
 
 
+_FTS_ROW_CACHE = {}
+
+
+def _fts_row(r):
+    key = (r["id"], r.get("sha256", ""), r["title_zh"], r.get("triggers", ""))
+    cached = _FTS_ROW_CACHE.get(key)
+    if cached is None:
+        cached = (
+            r["id"],
+            " ".join(terms(r["title_zh"]+" "+r.get("title_en",""))),
+            " ".join(terms(r.get("triggers",""))),
+            " ".join(terms(" ".join(r.get(field,"") for field in (
+                "core_mechanism","why_it_works","when_to_use","example_text","anti_pattern","keywords","zh_summary","verbatim_en")))),
+        )
+        if len(_FTS_ROW_CACHE) < 2048:
+            _FTS_ROW_CACHE[key] = cached
+    return cached
+
+
 class Knowledge:
     def __init__(self,seed,directory):
         self.seed = seed
@@ -50,6 +69,11 @@ class Knowledge:
         self.lock = threading.RLock()
         self.db = sqlite3.connect(":memory:",check_same_thread=False)
         self.db.execute("CREATE VIRTUAL TABLE snippets USING fts5(id UNINDEXED, title, tags, method, tokenize='unicode61')")
+        self._version = 0
+        self._haystacks = []
+        self._page_cache = {}
+        self._search_cache = {}
+        self._retrieve_cache = {}
         self.refresh()
 
     @staticmethod
@@ -69,61 +93,83 @@ class Knowledge:
                         cards[row["id"]]=row
             self.cards = cards
             self.canonical = canonical_pstack_ids(cards.values())
+            self._haystacks = [
+                (r, " ".join((r["title_zh"],r.get("title_en",""),r.get("triggers",""),r["id"],r["zh_summary"])).casefold())
+                for r in cards.values()
+            ]
+            self._version += 1
+            self._page_cache.clear()
+            self._search_cache.clear()
+            self._retrieve_cache.clear()
             self.db.execute("DELETE FROM snippets")
             self.db.executemany("INSERT INTO snippets VALUES(?,?,?,?)",[
-                (r["id"]," ".join(terms(r["title_zh"]+" "+r.get("title_en",""))),
-                 " ".join(terms(r.get("triggers","")))," ".join(terms(" ".join(r.get(field,"") for field in (
-                    "core_mechanism","why_it_works","when_to_use","example_text","anti_pattern","keywords","zh_summary","verbatim_en")))))
-                for r in cards.values() if r["source_type"]!="imported_unverified"])
+                _fts_row(r) for r in cards.values() if r["source_type"]!="imported_unverified"])
             self.db.commit()
 
     def page(self,query="",category="",offset=0,limit=30):
-        tokens = query.strip().casefold().split()
+        tokens = tuple(query.strip().casefold().split())
+        key = (tokens, category, offset, limit)
         with self.lock:
-            cards = list(self.cards.values())
-        chosen = []
-        for row in cards:
-            if category and row["category"]!=category:
-                continue
-            haystack = " ".join((row["title_zh"],row.get("title_en",""),row.get("triggers",""),row["id"],row["zh_summary"])).casefold()
-            if all(token in haystack for token in tokens):
-                chosen.append(row)
-        return {"entries":chosen[offset:offset+limit],"total":len(chosen),"more":offset+limit<len(chosen)}
+            cached = self._page_cache.get(key)
+            if cached is None:
+                chosen = [
+                    row for row, haystack in self._haystacks
+                    if (not category or row["category"]==category) and all(token in haystack for token in tokens)
+                ]
+                cached = (chosen[offset:offset+limit], len(chosen), offset+limit<len(chosen))
+                if len(self._page_cache) >= 64:
+                    self._page_cache.clear()
+                self._page_cache[key] = cached
+            entries, total, more = cached
+            return {"entries":[dict(r) for r in entries],"total":total,"more":more}
 
     def get(self,card_id):
         with self.lock:
             return self.cards.get(card_id) if isinstance(card_id,str) else None
 
     def search(self,query,category="",limit=6):
-        words = list(dict.fromkeys(terms(query)))[:48]
+        key = (query, category, limit)
         with self.lock:
+            cached = self._search_cache.get(key)
+            if cached is not None:
+                return [dict(h) for h in cached]
+            words = list(dict.fromkeys(terms(query)))[:48]
             ranked = [query] if query in self.cards else []
             if words:
                 match = " OR ".join('"'+word+'"' for word in words)
                 ranked.extend(row[0] for row in self.db.execute(
                     "SELECT id FROM snippets WHERE snippets MATCH ? ORDER BY bm25(snippets,0,5,4,1)",(match,)))
             hits = []
-            for key in dict.fromkeys(ranked):
-                card = self.cards[key]
+            for k in dict.fromkeys(ranked):
+                card = self.cards[k]
                 if card["source_type"]=="imported_unverified" or category and category!=card["category"]:
                     continue
-                hits.append({"card_id":key,"title":card["title_zh"],"category":card["category"],
+                hits.append({"card_id":k,"title":card["title_zh"],"category":card["category"],
                              "use":card.get("when_to_use") or card["zh_summary"][:150]})
                 if len(hits)>=limit:
                     break
-            return hits
+            if len(self._search_cache) >= 128:
+                self._search_cache.clear()
+            self._search_cache[key] = hits
+            return [dict(h) for h in hits]
 
     def retrieve(self,raw,instruction="",previous=(),*,domain="general",engineering=True):
         started = perf_counter()
-        value = raw+"\n"+instruction
-        folded = value.casefold()
-        expanded = " ".join(extra for phrases,extra in PROFILES if any(cue in folded for cue in phrases))
-        matched = [card_id for cues,card_id in ((DEBUG_CUES,"principle-fix-root-causes"),(REPEAT_CUES,"correct"))
-                   if any(cue in folded for cue in cues)]
-        words = list(dict.fromkeys(terms(expanded+" "+value)))[:90]
-        mode = complexity(value)
-        limit = {"light":8,"standard":10,"deep":12}[mode]
+        prev_key = tuple(previous) if isinstance(previous, (list, tuple)) else ()
+        cache_key = (raw, instruction, prev_key, domain, engineering)
         with self.lock:
+            cached = self._retrieve_cache.get(cache_key)
+            if cached is not None:
+                chosen, mode = cached
+                return {"candidates":[dict(r) for r in chosen],"complexity":mode,"retrieval_ms":round((perf_counter()-started)*1000,3)}
+            value = raw+"\n"+instruction
+            folded = value.casefold()
+            expanded = " ".join(extra for phrases,extra in PROFILES if any(cue in folded for cue in phrases))
+            matched = [card_id for cues,card_id in ((DEBUG_CUES,"principle-fix-root-causes"),(REPEAT_CUES,"correct"))
+                       if any(cue in folded for cue in cues)]
+            words = list(dict.fromkeys(terms(expanded+" "+value)))[:90]
+            mode = complexity(value)
+            limit = {"light":8,"standard":10,"deep":12}[mode]
             found = []
             if words:
                 query = " OR ".join('"'+word+'"' for word in words)
@@ -135,7 +181,10 @@ class Knowledge:
             if not engineering:
                 ids = dict.fromkeys((*found,*previous[:2],*self.cards))
             chosen = [self.cards[i] for i in ids if i in self.cards and self.routable(self.cards[i])][:limit]
-        return {"candidates":chosen,"complexity":mode,"retrieval_ms":round((perf_counter()-started)*1000,3)}
+            if len(self._retrieve_cache) >= 128:
+                self._retrieve_cache.clear()
+            self._retrieve_cache[cache_key] = (chosen, mode)
+        return {"candidates":[dict(r) for r in chosen],"complexity":mode,"retrieval_ms":round((perf_counter()-started)*1000,3)}
 
     def import_pack(self,pack,verify=False):
         if not isinstance(pack,dict) or pack.get("schema")!=2 or not isinstance(pack.get("entries"),list) or len(pack["entries"])>1500:

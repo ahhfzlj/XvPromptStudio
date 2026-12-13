@@ -59,6 +59,15 @@ class XvServer(ThreadingHTTPServer):
         thread.start()
         return thread
 
+    def server_close(self):
+        for resource in (self.store, self.skills, self.preferences):
+            resource.close()
+        try:
+            self.knowledge.db.close()
+        except Exception:
+            pass
+        super().server_close()
+
 
 class Handler(BaseHTTPRequestHandler):
     def setup(self):

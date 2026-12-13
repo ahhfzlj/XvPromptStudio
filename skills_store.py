@@ -21,6 +21,7 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 import yaml
 
 from ai_providers import NoRedirect
+from sqlite_util import SqliteHandle
 
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.ASCII)
 SAFE_PART = re.compile(r"[^<>:\"|?*\x00-\x1f\\]+")
@@ -262,12 +263,32 @@ def inspect(files):
     }, body
 
 
+def _clone_skill(item):
+    out = dict(item)
+    if "metadata" in out and isinstance(out["metadata"], dict):
+        out["metadata"] = dict(out["metadata"])
+    if "references" in out and isinstance(out["references"], list):
+        out["references"] = list(out["references"])
+    if "scripts" in out and isinstance(out["scripts"], list):
+        out["scripts"] = list(out["scripts"])
+    if "safety" in out and isinstance(out["safety"], dict):
+        safety = dict(out["safety"])
+        if isinstance(safety.get("findings"), list):
+            safety["findings"] = [dict(f) for f in safety["findings"]]
+        out["safety"] = safety
+    return out
+
+
 class SkillsStore:
     def __init__(self, resource_root, directory):
         self.path = Path(directory) / "agent-skills.sqlite3"
-        self.lock = threading.RLock()
+        self._db = SqliteHandle(self.path, foreign_keys=True)
+        self.lock = self._db.lock
         self.pending = OrderedDict()
         self.builtins = {}
+        self._builtin_texts = {}
+        self._list_cache = None
+        self._list_version = None
         with self.connection() as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS skills(
@@ -285,24 +306,29 @@ class SkillsStore:
             self.builtins[name] = (root / name, {**descriptor, "id":name, "source":"builtin", "enabled":True})
 
     def connection(self):
-        db = sqlite3.connect(self.path)
-        db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys=ON")
-        return closing(db)
+        return self._db.connection()
+
+    def close(self):
+        self._db.close()
 
     def list(self):
-        library = {name: descriptor.copy() for name, (_, descriptor) in self.builtins.items()}
-        with self.connection() as db:
-            for row in db.execute("SELECT id,descriptor,enabled FROM skills ORDER BY id"):
-                name = row["id"]
-                if row["descriptor"]:
-                    library[name] = json.loads(row["descriptor"])
-                    library[name]["enabled"] = bool(row["enabled"])
-                elif row["enabled"] < 0:
-                    library.pop(name, None)
-                elif name in library:
-                    library[name]["enabled"] = bool(row["enabled"])
-        return sorted(library.values(), key=lambda item: item["name"])
+        with self.lock:
+            ver = self._db.version()
+            if self._list_cache is None or ver != self._list_version:
+                library = {name: descriptor.copy() for name, (_, descriptor) in self.builtins.items()}
+                with self.connection() as db:
+                    for row in db.execute("SELECT id,descriptor,enabled FROM skills ORDER BY id"):
+                        name = row["id"]
+                        if row["descriptor"]:
+                            library[name] = json.loads(row["descriptor"])
+                            library[name]["enabled"] = bool(row["enabled"])
+                        elif row["enabled"] < 0:
+                            library.pop(name, None)
+                        elif name in library:
+                            library[name]["enabled"] = bool(row["enabled"])
+                self._list_cache = sorted(library.values(), key=lambda item: item["name"])
+                self._list_version = ver
+            return [_clone_skill(item) for item in self._list_cache]
 
     def item(self, name):
         valid_id(name)
@@ -311,10 +337,18 @@ class SkillsStore:
             raise ValueError("找不到该 Skill。")
         return item
 
+    def _builtin_read(self, name, rel):
+        key = (name, rel)
+        cached = self._builtin_texts.get(key)
+        if cached is None:
+            cached = (self.builtins[name][0] / rel).read_bytes()
+            self._builtin_texts[key] = cached
+        return cached
+
     def instructions(self, item):
         name = item["id"]
         if item["source"]=="builtin":
-            return (self.builtins[name][0] / "SKILL.md").read_text(encoding="utf-8-sig")
+            return self._builtin_read(name, "SKILL.md").decode("utf-8-sig")
         with self.connection() as db:
             row=db.execute("SELECT content FROM skill_files WHERE id=? AND path='SKILL.md'",(name,)).fetchone()
         return row["content"].decode("utf-8-sig") if row else self.body(item)
@@ -322,7 +356,7 @@ class SkillsStore:
     def body(self, item):
         name = item["id"]
         if item["source"] == "builtin":
-            return frontmatter((self.builtins[name][0] / "SKILL.md").read_bytes())[1]
+            return frontmatter(self._builtin_read(name, "SKILL.md"))[1]
         with self.connection() as db:
             row = db.execute("SELECT content FROM skill_files WHERE id=? AND path='SKILL.md'", (name,)).fetchone()
             if row:
@@ -335,7 +369,7 @@ class SkillsStore:
             raise ValueError("找不到该参考文档。")
         name = item["id"]
         if item["source"] == "builtin":
-            return (self.builtins[name][0] / path).read_bytes().decode("utf-8-sig")
+            return self._builtin_read(name, path).decode("utf-8-sig")
         with self.connection() as db:
             row = db.execute("SELECT content FROM skill_files WHERE id=? AND path=?", (name, path)).fetchone()
         return row["content"].decode("utf-8-sig") if row else ""

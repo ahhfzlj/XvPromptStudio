@@ -95,11 +95,23 @@ def skill_identity(item):
     return {key:item[key] for key in ("id","name")}
 
 
+def _clone_flow(data):
+    out = dict(data)
+    if isinstance(out.get("verified"), dict):
+        out["verified"] = {k: (list(v) if isinstance(v, list) else v) for k, v in out["verified"].items()}
+    for k in ("practices", "unverified"):
+        if isinstance(out.get(k), list):
+            out[k] = list(out[k])
+    return out
+
+
 class FlowReference:
     def __init__(self, resources, directory):
         self.builtin = Path(resources) / "assets/platform_refs/google_flow.json"
         self.override = Path(directory) / "platform-refs/google_flow.json"
         self.lock = threading.Lock()
+        self._cache_sig = None
+        self._cache_val = None
 
     @staticmethod
     def validate(data):
@@ -137,15 +149,28 @@ class FlowReference:
 
     def read(self):
         with self.lock:
-            path = self.override if self.override.exists() else self.builtin
             try:
-                if path.stat().st_size > 48 * 1024:
+                try:
+                    st = self.override.stat()
+                    path = self.override
+                except OSError:
+                    st = self.builtin.stat()
+                    path = self.builtin
+                sig = (str(path), st.st_mtime_ns, st.st_size)
+                if self._cache_sig == sig and self._cache_val is not None:
+                    return _clone_flow(self._cache_val)
+                if st.st_size > 48 * 1024:
                     raise ValueError()
                 data = self.validate(json.loads(path.read_text(encoding="utf-8-sig")))
+                val = {**data, "status":"override" if path == self.override else "builtin"}
+                self._cache_sig = sig
+                self._cache_val = val
+                return _clone_flow(val)
             except (OSError, ValueError, RecursionError):
+                self._cache_sig = None
+                self._cache_val = None
                 return {"platform":"google_flow", "verified":{}, "status":"unavailable",
                         "practices":FLOW_FALLBACK, "unverified":["Google Flow 平台设置与使用限额"]}
-            return {**data, "status":"override" if path == self.override else "builtin"}
 
     def update(self, data):
         prepared = self.validate(data)
@@ -158,6 +183,8 @@ class FlowReference:
                 path.replace(self.override)
             finally:
                 path.unlink(missing_ok=True)
+            self._cache_sig = None
+            self._cache_val = None
         return {**prepared, "status":"override"}
 
 

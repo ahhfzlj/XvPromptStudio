@@ -3,13 +3,13 @@ import base64
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
+from pathlib import Path
 import re
-import sqlite3
-from contextlib import closing
 from uuid import uuid4
 
 from PIL import Image, ImageOps
 from provider_transport import ProviderError
+from sqlite_util import SqliteHandle
 
 FORMATS = {"image/png":"PNG", "image/jpeg":"JPEG", "image/webp":"WEBP"}
 VISUAL_PROVIDERS = {"openai", "gemini", "claude", "ollama", "codex"}
@@ -96,8 +96,11 @@ def visual_request(data, provider, feedback):
 
 class Preferences:
     def __init__(self,directory):
-        self.path = directory/"aesthetic-preferences.sqlite3"
-        with closing(sqlite3.connect(self.path)) as db, db:
+        self.path = Path(directory)/"aesthetic-preferences.sqlite3"
+        self._db = SqliteHandle(self.path)
+        self._cache_ver = None
+        self._cache_val = None
+        with self._db.connection() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS preferences (
                     id TEXT PRIMARY KEY, title TEXT, description TEXT, scope TEXT, enabled INTEGER);
@@ -105,14 +108,21 @@ class Preferences:
                 INSERT OR IGNORE INTO controls VALUES(1,1);
             """)
 
+    def close(self):
+        self._db.close()
+
     def read(self):
-        with closing(sqlite3.connect(self.path)) as db, db:
-            db.row_factory = sqlite3.Row
-            db.execute("BEGIN")
-            enabled = bool(db.execute("SELECT enabled FROM controls WHERE id=1").fetchone()[0])
-            items = [{**dict(row),"enabled":bool(row["enabled"])} for row in
-                     db.execute("SELECT * FROM preferences ORDER BY rowid DESC")]
-        return {"enabled":enabled,"items":items}
+        with self._db.lock:
+            ver = self._db.version()
+            if self._cache_val is None or ver != self._cache_ver:
+                with self._db.connection() as db:
+                    enabled = bool(db.execute("SELECT enabled FROM controls WHERE id=1").fetchone()[0])
+                    items = [{**dict(row),"enabled":bool(row["enabled"])} for row in
+                             db.execute("SELECT * FROM preferences ORDER BY rowid DESC")]
+                self._cache_val = {"enabled":enabled,"items":items}
+                self._cache_ver = ver
+            return {"enabled": self._cache_val["enabled"],
+                    "items": [dict(r) for r in self._cache_val["items"]]}
 
     def active(self):
         state = self.read()
@@ -127,7 +137,7 @@ class Preferences:
         if type(enabled) is not bool or (entry_id is not None and
                 (not isinstance(entry_id,str) or not re.fullmatch("[a-f0-9]{32}",entry_id))):
             raise ValueError("无效的审美偏好参数。")
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with self._db.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             if action=="master":
                 db.execute("UPDATE controls SET enabled=? WHERE id=1",(enabled,))
