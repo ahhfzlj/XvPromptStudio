@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="xv-token" content="%%XV_TOKEN%%">
+  <title>Xv 提示词工作台</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script defer src="/web/app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-icon" aria-hidden="true">Xv</span><div><strong>提示词工作台</strong><small>个人学习空间</small></div></div>
+      <nav id="navigation" class="tabs" aria-label="主导航">
+        <span class="tab-indicator" aria-hidden="true"></span>
+        <button data-view="generator" aria-current="page"><span aria-hidden="true">✎</span>智能优化</button>
+        <button data-view="kb"><span aria-hidden="true">▤</span>知识库</button>
+        <button data-view="library"><span aria-hidden="true">☆</span>我的收藏与历史</button>
+        <button data-view="settings"><span aria-hidden="true">⚙</span>设置与备份</button>
+      </nav>
+      <div class="topbar-actions">
+        <button id="open-search" class="search-button"><span>搜索</span><kbd>Ctrl K</kbd></button>
+        <span class="offline"><i aria-hidden="true"></i><span>基础功能离线可用</span></span>
+      </div>
+    </header>
+
+    <main>
+      <header class="page-header">
+        <div><p class="eyeline" id="area-name">工作台</p><h1 id="page-title">智能优化</h1><p id="page-description"></p></div>
+      </header>
+
+      <section id="view-generator" data-panel>
+        <div class="optimizer">
+          <form class="panel compose" id="compose-form">
+            <div class="section-heading"><h2>你想让 AI 帮你做什么？</h2><div class="actions">
+              <button type="button" class="quiet" id="pick-reference">添加参考图</button>
+              <button type="button" class="quiet" id="example">填入示例</button>
+            </div></div>
+            <label class="sr-only" for="requirement">我的原始需求</label>
+            <textarea id="requirement" maxlength="6500" rows="5" placeholder="例如：我想做个记账小工具，手机电脑都能看，刷新别丢，别太复杂。"></textarea>
+            <input hidden type="file" id="reference-images" accept="image/png,image/jpeg,image/webp" multiple>
+            <div class="stack" id="reference-list" hidden></div>
+            <div class="section-heading optimize-controls">
+              <div class="glass-form-field"><label for="tool">目标 AI</label><select id="tool"></select></div>
+              <div class="actions">
+                <button type="button" class="quiet" id="copy-bridge">复制元提示词</button>
+                <button class="primary" type="submit" id="generate">
+                  <span class="generate-core">智能优化<svg class="generate-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" pathLength="1"></path></svg></span>
+                  <span class="generate-drop" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h11m-5-5 5 5-5 5"></path></svg></span>
+                </button>
+                <button class="secondary" type="button" id="cancel-optimize" hidden>取消</button>
+              </div>
+            </div>
+            <div id="optimize-preferences" hidden>
+              <div class="optimization-intensity">
+                <span id="intensity-label">优化强度</span>
+                <div class="tabs" id="intensity-tabs" aria-labelledby="intensity-label">
+                  <span class="tab-indicator" aria-hidden="true"></span>
+                  <button type="button" data-intensity="light" aria-pressed="false">轻度</button>
+                  <button type="button" data-intensity="standard" aria-pressed="true">标准</button>
+                  <button type="button" data-intensity="deep" aria-pressed="false">深度</button>
+                </div>
+              </div>
+              <div class="optimization-checks">
+                <label class="check-row"><input id="auto-match-skills" type="checkbox" checked>自动匹配专业 Skills</label>
+                <label class="check-row"><input id="preserve-intent" type="checkbox" checked>保留原始意图</label>
+                <label class="check-row"><input id="low-cost-first" type="checkbox" checked>低消耗优先</label>
+                <label class="check-row" id="flow-strategy-option" hidden><input id="include-strategy" type="checkbox">附带 Flow 生成策略建议</label>
+              </div>
+              <div class="optimization-preview">
+                <p class="text-muted">基础知识库：土豆姐提示词知识库</p>
+                <div class="skill-preview"><div id="skill-preview-list" aria-live="polite"></div></div>
+                <p class="text-muted" id="skill-preview-notice" hidden></p>
+                <label class="check-row" id="direct-mode" hidden><input type="checkbox" id="tools-disabled">无工具模式（跳过知识库与 Skills）</label>
+              </div>
+            </div>
+            <p id="generation-state" class="text-muted" role="status"></p>
+          </form>
+          <section class="panel output" id="optimizer-result" hidden>
+            <div class="section-heading">
+              <h2>优化后的提示词</h2>
+              <div class="actions">
+                <button class="primary" id="copy-prompt">一键复制</button>
+                <button class="secondary" id="save-favorite">收藏</button>
+                <button class="quiet" id="save-template">存为模板</button>
+                <button class="quiet" id="retry-optimize">重新优化</button>
+              </div>
+            </div>
+            <p id="model-usage" class="text-muted" hidden></p>
+            <pre id="compiled-prompt" class="prompt-text" tabindex="0"></pre>
+            <div id="visual-result" class="stack" hidden></div>
+            <details id="feedback-panel" hidden>
+              <summary>反馈生成结果</summary>
+              <form id="feedback-form" class="stack">
+                <div class="actions">
+                  <button class="secondary" type="button" id="pick-generated">添加生成图</button>
+                  <span class="text-muted">1–2 张，每张最多 6 MB</span>
+                </div>
+                <input hidden type="file" id="generated-images" accept="image/png,image/jpeg,image/webp" multiple>
+                <div class="stack" id="generated-list" hidden></div>
+                <label for="feedback-input">想改哪里？哪些部分要保留？</label>
+                <textarea id="feedback-input" rows="3" maxlength="1600" required placeholder="例如：杯面高光太亮，请保留蓝色窗景和现在的构图。"></textarea>
+                <div class="actions">
+                  <button class="primary" type="submit" id="feedback-submit">诊断并生成局部修改指令</button>
+                  <button class="secondary" type="button" id="feedback-cancel" hidden>取消</button>
+                </div>
+                <p id="feedback-status" class="text-muted" role="status"></p>
+              </form>
+            </details>
+            <form id="refine-form" class="refine-form">
+              <label for="refine-input">想继续改？</label>
+              <div class="refine-fields">
+                <input type="text" id="refine-input" maxlength="1600" placeholder="例如：再短一点，保留数据验证">
+                <button class="secondary" id="refine-submit" type="submit">继续修改</button>
+              </div>
+            </form>
+            <details id="learning-details">
+              <summary tabindex="-1">
+                <label class="check-row" for="learning-details-toggle">
+                  <input type="checkbox" role="switch" id="learning-details-toggle" aria-controls="learning-details" aria-expanded="false">
+                  学习详情
+                </label>
+              </summary>
+              <div id="learning-content" inert></div>
+            </details>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-kb" data-panel hidden>
+        <div class="tabs kb-subtabs" id="kb-tabs" aria-label="知识管理" hidden>
+          <span class="tab-indicator" aria-hidden="true"></span>
+          <button type="button" data-kb-view="knowledge" aria-pressed="true">知识库</button>
+          <button type="button" data-kb-view="skills" aria-pressed="false">Skills 管理</button>
+          <button type="button" data-kb-view="preferences" aria-pressed="false">审美偏好</button>
+        </div>
+        <div id="kb-main">
+        <div class="panel list-filter">
+          <label for="kb-query" class="sr-only">搜索知识库</label><input id="kb-query" type="search" placeholder="搜索术语、场景或英文">
+          <label for="kb-category" class="sr-only">知识分类</label>
+          <select id="kb-category"><option value="">全部分类</option><option>提示词</option><option>技能</option><option>原则</option><option>工作流</option><option>长文与访谈</option><option>语录索引</option></select><button class="secondary" id="import-kb">导入知识包</button><input type="file" id="kb-file" accept=".json,application/json" hidden>
+        </div>
+        <div id="kb-content" class="kb-layout"></div>
+        </div>
+        <section id="preferences-view" class="stack" hidden aria-label="审美偏好">
+          <div class="panel section-heading">
+            <label class="check-row"><input id="preferences-enabled" type="checkbox" role="switch">图像创作时使用审美偏好</label>
+            <button type="button" class="secondary" id="preference-add">新增偏好</button>
+          </div>
+          <div id="preference-list" class="stack"></div>
+        </section>
+        <section id="skills-view" hidden aria-label="Skills 管理">
+          <div class="panel section-heading skills-toolbar">
+            <div class="actions">
+              <button type="button" class="secondary" id="import-skill-file">导入文件</button>
+              <button type="button" class="secondary" id="import-skill-folder">导入文件夹</button>
+              <button type="button" class="secondary" id="import-skill-github">从 GitHub 导入</button>
+              <button type="button" class="quiet" id="flow-reference">Google Flow 参考知识</button>
+            </div>
+            <input type="file" id="skill-file" accept=".md,.zip" hidden>
+            <input type="file" id="skill-folder" webkitdirectory multiple hidden>
+            <input type="file" id="flow-ref-file" accept=".json,application/json" hidden>
+          </div>
+          <div id="skills-list" class="stack"></div>
+        </section>
+      </section>
+      <section id="view-library" data-panel hidden>
+        <div class="panel list-filter">
+          <div class="tabs" id="library-tabs" aria-label="我的记录">
+            <span class="tab-indicator" aria-hidden="true"></span>
+            <button data-kind="favorite" aria-pressed="true">提示词收藏</button>
+            <button data-kind="template" aria-pressed="false">自定义模板</button>
+            <button data-kind="history" aria-pressed="false">历史</button>
+            <button data-kind="bookmarks" aria-pressed="false">知识收藏</button>
+          </div>
+          <label for="library-query" class="sr-only">搜索我的记录</label>
+          <input id="library-query" type="search" placeholder="在当前分类搜索">
+          <button class="secondary" id="new-template">新建模板</button>
+        </div>
+        <div id="library-content"></div>
+      </section>
+
+      <section id="view-settings" data-panel hidden>
+        <div class="settings-grid">
+          <form class="panel settings" id="settings-form">
+            <h2>模型接入</h2>
+            <p class="text-muted">智能优化需要模型。只在你点击优化或测试时向所选目标发送内容。</p>
+            <label class="check-row"><input id="ai-enabled" type="checkbox">启用模型接入</label>
+            <div class="glass-form-field"><label for="ai-provider">接入方式</label><select id="ai-provider">
+              <option value="codex">本机官方 Codex CLI（ChatGPT 登录）</option>
+              <option value="antigravity">本机官方 Antigravity CLI（Google 登录）</option>
+              <option value="deepseek">DeepSeek 官方 API</option>
+              <option value="openai">OpenAI 兼容 API</option>
+              <option value="gemini">Google Gemini API</option><option value="claude">Anthropic Claude API</option>
+              <option value="ollama">本机 Ollama</option>
+            </select></div>
+            <label id="cli-field">官方 CLI 路径（留空自动查找）<input id="ai-cli-path" type="text" maxlength="620" autocomplete="off" ></label>
+            <label id="endpoint-field" hidden>API 基础地址<input id="ai-endpoint" type="text" maxlength="500" autocomplete="off"></label>
+            <div class="glass-form-field" id="model-field"><label for="ai-model">模型名称（Codex 可留空）</label><input id="ai-model" type="text" maxlength="150" autocomplete="off"></div>
+            <label id="key-field" hidden>API Key（留空保留当前地址的密钥）<input id="ai-key" type="password" maxlength="8192" autocomplete="new-password"><small id="key-state"></small></label>
+            <datalist id="ai-models"></datalist>
+            <div class="glass-form-field" id="thinking-field" hidden><label for="ai-thinking">DeepSeek 思考模式</label><select id="ai-thinking">
+              <option value="default">服务默认</option><option value="enabled">开启</option><option value="disabled">关闭</option>
+            </select></div>
+            <div class="glass-form-field" id="effort-field" hidden><label for="ai-effort">推理强度</label><select id="ai-effort"></select></div>
+            <details id="price-field" hidden>
+              <summary>可选费用估算</summary>
+              <p class="text-muted">填写官方每百万 Token 单价。估算以官网实时计费和时段规则为准。</p>
+              <div class="glass-form-field"><label for="ai-currency">币种</label><select id="ai-currency"><option value="CNY">人民币</option><option value="USD">美元</option></select></div>
+              <label>未命中缓存的输入<input id="ai-input-price" type="number" min="0" step="any"></label>
+              <label>命中缓存的输入<input id="ai-cache-price" type="number" min="0" step="any"></label>
+              <label>输出<input id="ai-output-price" type="number" min="0" step="any"></label>
+            </details>
+            <p id="provider-help" class="text-muted"></p>
+            <div class="actions"><button class="primary" type="submit">保存设置</button><button class="secondary" type="button" id="detect-cli">探测本机 CLI</button><button class="secondary" type="button" id="antigravity-login" hidden>登录 Google</button><button class="secondary" type="button" id="test-model">测试已保存设置</button><button class="secondary" type="button" id="list-models">更新模型列表</button><button class="quiet" type="button" id="clear-key">清除已保存密钥</button></div>
+          </form>
+          <div class="panel settings">
+            <h2>数据与备份</h2>
+            <p class="text-muted">个人数据存放在应用同级的 data 文件夹。备份包含收藏、模板、历史和知识笔记。</p>
+            <div class="actions"><button class="secondary" id="export">导出 JSON</button><button class="secondary" id="import">导入 JSON</button></div>
+            <input type="file" id="backup-file" accept=".json,application/json" hidden>
+            <p class="text-muted">导入合并不同的记录，保留相同编号的本地记录。AI 密钥单独由当前 Windows 帐户加密。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+</body>
+</html>

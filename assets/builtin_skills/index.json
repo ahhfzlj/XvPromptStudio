@@ -1,0 +1,77 @@
+[
+  {
+    "name": "google-flow-image",
+    "metadata": {
+      "domain": "image",
+      "platform": "google_flow",
+      "tags": "flow, google flow, 图像, 参考图, 生成图, 局部精修, reference, editing, exploration",
+      "source": "Xv 原创"
+    },
+    "description": "在 Google Flow 中组织可粘贴的生图或编辑指令、多图分工、设置选择和分轮精修。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [
+      "references/local-refinement.md",
+      "references/reference-roles.md",
+      "references/参考图-reference-image.md"
+    ],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 1702,
+      "files": 4
+    }
+  },
+  {
+    "name": "image-prompting",
+    "metadata": {
+      "domain": "image",
+      "platform": "general",
+      "tags": "图像, 画一张, 插画, 摄影, 静物, 参考图, 场景, 镜头, image, artwork, illustration, photo",
+      "source": "Xv 原创"
+    },
+    "description": "图像创作、摄影、视觉编辑的场景叙事与光色设计。将情绪和用途转为具体可见的瞬间。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 1211,
+      "files": 1
+    }
+  },
+  {
+    "name": "wallpaper-composition",
+    "metadata": {
+      "domain": "image",
+      "platform": "general",
+      "tags": "桌面, 壁纸, 锁屏, 电脑, 留白, 时钟, 双屏, wallpaper, desktop, framing, negative space",
+      "source": "Xv 原创"
+    },
+    "description": "桌面背景、锁屏、电脑和手机壁纸的观看节奏、画幅适配与裁切设计。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [
+      "references/desktop-wallpaper-电脑壁纸.md"
+    ],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 1267,
+      "files": 2
+    }
+  }
+]

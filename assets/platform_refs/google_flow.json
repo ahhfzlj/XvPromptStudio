@@ -1,0 +1,48 @@
+{
+  "platform": "google_flow",
+  "verified_at": "2026-12-11",
+  "verified_source": "用户提供的 Google Flow「图片默认设置」实机截图",
+  "verified": {
+    "models": [
+      "Nano Banana 2 Lite",
+      "Nano Banana 2.1",
+      "Nano Banana 3"
+    ],
+    "default_model": "Nano Banana 3",
+    "aspect_ratios": [
+      "16:9"
+    ],
+    "outputs": [
+      "x1",
+      "x2",
+      "x3",
+      "x4"
+    ],
+    "default_outputs": "x2",
+    "resolutions": [
+      "1K",
+      "2K"
+    ],
+    "default_resolution": "2K",
+    "thinking": [
+      "低",
+      "中",
+      "高"
+    ],
+    "default_thinking": "中"
+  },
+  "practice_source": "https://docs.cloud.google.com/gemini/platform/models/capabilities/gemini-image-generation-best-practices",
+  "practices": [
+    "用自然语言串起场景、镜头、光影和配色",
+    "指明参考图用于锁定的角色五官与服饰",
+    "局部精修每轮只指定一处改动，并列出需保持的元素",
+    "为每张参考图指定它负责的可见属性。将身份、手持物与机位或色调的参考分开。",
+    "每轮测试只改变主要未知维度。描述画面是否满足动作、位置、留白或材质要求，再精修已选画面。"
+  ],
+  "unverified": [
+    "各模型、分辨率和思考等级的实时积分扣费",
+    "4K 或更高分辨率放大能力与成本",
+    "单次参考图数量和尺寸上限",
+    "不同地区 Google AI Pro 月度积分与结转"
+  ]
+}
