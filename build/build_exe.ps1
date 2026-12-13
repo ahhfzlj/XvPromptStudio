@@ -65,10 +65,15 @@ $env:PYINSTALLER_CONFIG_DIR = Join-Path $PSScriptRoot '.cache'
 Push-Location -LiteralPath $project
 try {
     $argsBundle=@('--noconfirm','--onedir','--windowed','--name','XvPromptStudio','--noupx',
+        '--exclude-module','hypothesis','--exclude-module','z3','--exclude-module','pytest',
         '--add-data',((Join-Path $project 'web')+';web'),'--add-data',((Join-Path $project 'assets')+';assets'),
         '--distpath',$staging,'--workpath','build\.work','--specpath','build\.work','app.py')
     & $python -m PyInstaller @argsBundle
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller exited with $LASTEXITCODE" }
+    $internal = Join-Path $staged '_internal'
+    $leaked = @(Get-ChildItem -LiteralPath $internal -Force -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^(hypothesis|z3|libz3)' })
+    if ($leaked.Count) { throw ('Dev-only package leaked into bundle: ' + ($leaked[0].FullName)) }
     Copy-Item -LiteralPath (Join-Path $project '使用说明.txt') -Destination $staged
     Copy-Item -LiteralPath (Join-Path $project 'assets\PSTACK-LICENSE.txt') -Destination $staged
     Get-Item -LiteralPath (Join-Path $staged 'XvPromptStudio.exe') | Select-Object FullName,Length

@@ -1,4 +1,5 @@
 .venv/
+.hypothesis/
 __pycache__/
 *.py[cod]
 data/
