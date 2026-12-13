@@ -114,13 +114,19 @@ class Preferences:
     def read(self):
         with self._db.lock:
             ver = self._db.version()
-            if self._cache_val is None or ver != self._cache_ver:
+            if ver is None or self._cache_val is None or ver != self._cache_ver:
                 with self._db.connection() as db:
                     enabled = bool(db.execute("SELECT enabled FROM controls WHERE id=1").fetchone()[0])
                     items = [{**dict(row),"enabled":bool(row["enabled"])} for row in
                              db.execute("SELECT * FROM preferences ORDER BY rowid DESC")]
-                self._cache_val = {"enabled":enabled,"items":items}
-                self._cache_ver = ver
+                data = {"enabled":enabled,"items":items}
+                if ver is not None:
+                    self._cache_val = data
+                    self._cache_ver = ver
+                else:
+                    self._cache_val = None
+                    self._cache_ver = None
+                return {"enabled": data["enabled"], "items": [dict(r) for r in data["items"]]}
             return {"enabled": self._cache_val["enabled"],
                     "items": [dict(r) for r in self._cache_val["items"]]}
 

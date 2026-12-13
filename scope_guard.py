@@ -32,7 +32,7 @@ def unconfirmed_device_access(original, instruction=""):
     if not (PHONE.search(combined) and COMPUTER.search(combined) and APP.search(combined)):
         return False
     # Do not treat a prohibition or a question as approval for a new access path.
-    clauses = re.split(r"[。！？!?\n；;，,：:（）()]", combined)
+    clauses = re.split(r"[。！？!?\n；;，,]", combined)
     return not any(DEVICE_SHARED.search(clause) and not UNDECIDED.search(clause)
                    for clause in clauses)
 

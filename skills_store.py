@@ -314,7 +314,7 @@ class SkillsStore:
     def list(self):
         with self.lock:
             ver = self._db.version()
-            if self._list_cache is None or ver != self._list_version:
+            if ver is None or self._list_cache is None or ver != self._list_version:
                 library = {name: descriptor.copy() for name, (_, descriptor) in self.builtins.items()}
                 with self.connection() as db:
                     for row in db.execute("SELECT id,descriptor,enabled FROM skills ORDER BY id"):
@@ -326,8 +326,14 @@ class SkillsStore:
                             library.pop(name, None)
                         elif name in library:
                             library[name]["enabled"] = bool(row["enabled"])
-                self._list_cache = sorted(library.values(), key=lambda item: item["name"])
-                self._list_version = ver
+                rows = sorted(library.values(), key=lambda item: item["name"])
+                if ver is not None:
+                    self._list_cache = rows
+                    self._list_version = ver
+                else:
+                    self._list_cache = None
+                    self._list_version = None
+                return [_clone_skill(item) for item in rows]
             return [_clone_skill(item) for item in self._list_cache]
 
     def item(self, name):

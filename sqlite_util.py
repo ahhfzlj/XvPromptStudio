@@ -39,13 +39,17 @@ class SqliteHandle:
     def version(self):
         with self.lock:
             try:
+                if os.path.exists(str(self.path) + "-wal"):
+                    return None
                 with open(self.path, "rb") as fh:
                     st = os.fstat(fh.fileno())
                     if st.st_size < 100:
                         return None
-                    fh.seek(24)
-                    header = fh.read(8)  # bytes 24..28: change counter, 28..32: page count
-                return (self._write_version, st.st_size, header)
+                    fh.seek(18)
+                    header = fh.read(14)  # bytes 18..20: write/read format (2,2 = WAL); 24..32: change counter + page count
+                if len(header) != 14 or header[:2] != b"\x01\x01":
+                    return None
+                return (self._write_version, st.st_ino, st.st_mtime_ns, st.st_size, header[6:])
             except OSError:
                 return None
 

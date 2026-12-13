@@ -115,7 +115,7 @@ class Store:
 
     def _sync_cache(self):
         ver = self._db.version()
-        if ver != self._cache_version:
+        if ver is None or ver != self._cache_version:
             self._cache_version = ver
             self._list_cache.clear()
             self._notes_cache = None
@@ -134,8 +134,8 @@ class Store:
         terms = text(query, 200).casefold().split()
         key = (kind, tuple(terms), offset)
         with self._db.lock:
-            self._sync_cache()
-            cached = self._list_cache.get(key)
+            ver = self._sync_cache()
+            cached = self._list_cache.get(key) if ver is not None else None
             if cached is None:
                 with self.connection() as conn:
                     if not terms:
@@ -155,9 +155,10 @@ class Store:
                         from itertools import islice
                         entries = [self.entry(row) for row in islice(filtered, offset, offset + 101)]
                 cached = {"items": entries[:100], "more": len(entries) > 100}
-                if len(self._list_cache) >= 64:
-                    self._list_cache.clear()
-                self._list_cache[key] = cached
+                if ver is not None:
+                    if len(self._list_cache) >= 64:
+                        self._list_cache.clear()
+                    self._list_cache[key] = cached
             return {"items": [_clone_entry(row) for row in cached["items"]], "more": cached["more"]}
 
     def save(self, data):
@@ -217,13 +218,16 @@ class Store:
 
     def notes(self):
         with self._db.lock:
-            self._sync_cache()
-            if self._notes_cache is None:
+            ver = self._sync_cache()
+            if ver is None or self._notes_cache is None:
                 with self.connection() as conn:
                     rows = conn.execute("SELECT * FROM notes").fetchall()
-                self._notes_cache = {
+                data = {
                     row["source_id"]: {"note": row["note"], "bookmarked": bool(row["bookmarked"])} for row in rows
                 }
+                if ver is not None:
+                    self._notes_cache = data
+                return {k: dict(v) for k, v in data.items()}
             return {k: dict(v) for k, v in self._notes_cache.items()}
 
     def set_note(self, source_id, note, bookmarked):
@@ -252,11 +256,14 @@ class Store:
 
     def settings_profiles(self):
         with self._db.lock:
-            self._sync_cache()
-            if self._settings_cache is None:
+            ver = self._sync_cache()
+            if ver is None or self._settings_cache is None:
                 with self.connection() as conn:
-                    self._settings_cache = self.read_profiles(conn)
-            c = self._settings_cache
+                    c = self.read_profiles(conn)
+                if ver is not None:
+                    self._settings_cache = c
+            else:
+                c = self._settings_cache
             return {"active_provider": c["active_provider"], "enabled": c["enabled"],
                     "profiles": {k: dict(v) for k, v in c["profiles"].items()}}
 

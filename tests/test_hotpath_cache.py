@@ -119,6 +119,64 @@ class HotpathCacheTests(unittest.TestCase):
         shutil.rmtree(td)
         self.assertFalse(Path(td).exists())
 
+    def test_wal_mode_external_write_bypasses_cache(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory(prefix="xv-wal-") as td:
+            sa = Store(td)
+            sb = Store(td)
+            # Switch DB to persistent WAL mode externally.
+            con = sqlite3.connect(sa.path)
+            con.execute("PRAGMA journal_mode=WAL")
+            con.close()
+            self.assertEqual(sa.list("favorite")["items"], [])
+            sb.save({"kind": "favorite", "title": "WAL写入", "body": "内容"})
+            items = sa.list("favorite")["items"]
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0]["title"], "WAL写入")
+
+    def test_version_none_bypasses_and_clears_cache(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory(prefix="xv-ver-none-") as td:
+            sa = Store(td)
+            sb = Store(td)
+            sa.save({"kind": "favorite", "title": "初始", "body": "a"})
+            with patch.object(sa._db, "version", return_value=None):
+                self.assertEqual(len(sa.list("favorite")["items"]), 1)
+                sb.save({"kind": "favorite", "title": "新增", "body": "b"})
+                self.assertEqual(len(sa.list("favorite")["items"]), 2)
+
+            ska = SkillsStore(ROOT, td)
+            skb = SkillsStore(ROOT, td)
+            with patch.object(ska._db, "version", return_value=None):
+                self.assertTrue(ska.item("image-prompting")["enabled"])
+                skb.enable("image-prompting", False, False)
+                self.assertFalse(ska.item("image-prompting")["enabled"])
+
+            pfa = Preferences(td)
+            pfb = Preferences(td)
+            with patch.object(pfa._db, "version", return_value=None):
+                self.assertTrue(pfa.read()["enabled"])
+                pfb.change({"action": "master", "enabled": False, "confirmed": True})
+                self.assertFalse(pfa.read()["enabled"])
+
+    def test_fts_cache_respects_all_fields_and_unhashable_previous(self):
+        with tempfile.TemporaryDirectory(prefix="xv-fts-key-") as td1, \
+                tempfile.TemporaryDirectory(prefix="xv-fts-key2-") as td2:
+            base = dict(SEED["entries"][0])
+            s1 = {"entries": [{**base, "id": "custom-fts-card", "sha256": "", "keywords": "alphaunique", "zh_summary": "alphaunique"}]}
+            s2 = {"entries": [{**base, "id": "custom-fts-card", "sha256": "", "keywords": "betaunique", "zh_summary": "betaunique"}]}
+            kb1 = Knowledge(s1, td1)
+            self.addCleanup(kb1.db.close)
+            self.assertTrue(any(h["card_id"] == "custom-fts-card" for h in kb1.search("alphaunique")))
+            kb2 = Knowledge(s2, td2)
+            self.addCleanup(kb2.db.close)
+            self.assertTrue(any(h["card_id"] == "custom-fts-card" for h in kb2.search("betaunique")))
+            self.assertFalse(any(h["card_id"] == "custom-fts-card" for h in kb2.search("alphaunique")))
+
+            # Unhashable items inside previous must not raise TypeError.
+            out = kb1.retrieve("记账工具", previous=[{"bad": 1}, "custom-fts-card", {"more": 2}])
+            self.assertIn("candidates", out)
+
 
 if __name__ == "__main__":
     unittest.main()

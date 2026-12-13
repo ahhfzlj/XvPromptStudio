@@ -71,6 +71,13 @@ class ImplicitInvariantTests(unittest.TestCase):
     def test_I02_scope_guard_blocks_network_expansion_across_colons_and_parens(self):
         orig = "我想做个记账网页，手机和电脑都能看，刷新别丢数据。"
         self.assertTrue(scope_guard.unconfirmed_device_access(orig))
+        # Fail-closed check: negations with colons/parens must NOT disable unconfirmed_device_access!
+        for refused in (
+            "我想做个记账网页，手机和电脑都能看，不要跨设备同步（共享数据）",
+            "手机和电脑都能看记账网页，不需要：局域网访问",
+            "手机和电脑都能看记账网页，未决定是否需要：共享数据",
+        ):
+            self.assertTrue(scope_guard.unconfirmed_device_access(refused), f"Fail-open regression on: {refused!r}")
         adversarial_outputs = [
             "不要在局域网访问：请直接绑定 0.0.0.0 供手机访问",
             "不要开放公网: bind on 0.0.0.0 for phone testing",
@@ -224,6 +231,11 @@ class ImplicitInvariantTests(unittest.TestCase):
         legit = compiler.visible("见 https://example.com/docs/guide）与 https://ok.test/a?x=1）", original)
         self.assertIn("https://example.com/docs/guide）", legit)
         self.assertIn("https://ok.test/a?x=1）", legit)
+        # Markdown backticks, markdown links, and full-width ！/？/： must not cause false positives!
+        md_orig = "参考 `https://md.test/p1`、见 [文档](https://md.test/p2) 以及 https://md.test/p3！还有 https://md.test/p4？"
+        md_out = compiler.visible("使用 https://md.test/p1、https://md.test/p2、https://md.test/p3 和 https://md.test/p4", md_orig)
+        for u in ("https://md.test/p1", "https://md.test/p2", "https://md.test/p3", "https://md.test/p4"):
+            self.assertIn(u, md_out)
 
     def test_I09_deepseek_cost_estimate_non_negative_and_conserving_z3(self):
         # 1) Z3 SMT proof over real/integer arithmetic.

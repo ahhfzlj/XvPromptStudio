@@ -44,19 +44,17 @@ def complexity(value):
 
 
 _FTS_ROW_CACHE = {}
+_FTS_METHOD_FIELDS = ("core_mechanism","why_it_works","when_to_use","example_text","anti_pattern","keywords","zh_summary","verbatim_en")
 
 
 def _fts_row(r):
-    key = (r["id"], r.get("sha256", ""), r["title_zh"], r.get("triggers", ""))
+    title_raw = r["title_zh"] + " " + r.get("title_en", "")
+    triggers_raw = r.get("triggers", "")
+    method_raw = " ".join(r.get(field, "") for field in _FTS_METHOD_FIELDS)
+    key = (r["id"], sha256(f"{title_raw}\x00{triggers_raw}\x00{method_raw}".encode("utf-8")).digest())
     cached = _FTS_ROW_CACHE.get(key)
     if cached is None:
-        cached = (
-            r["id"],
-            " ".join(terms(r["title_zh"]+" "+r.get("title_en",""))),
-            " ".join(terms(r.get("triggers",""))),
-            " ".join(terms(" ".join(r.get(field,"") for field in (
-                "core_mechanism","why_it_works","when_to_use","example_text","anti_pattern","keywords","zh_summary","verbatim_en")))),
-        )
+        cached = (r["id"], " ".join(terms(title_raw)), " ".join(terms(triggers_raw)), " ".join(terms(method_raw)))
         if len(_FTS_ROW_CACHE) < 2048:
             _FTS_ROW_CACHE[key] = cached
     return cached
@@ -155,7 +153,7 @@ class Knowledge:
 
     def retrieve(self,raw,instruction="",previous=(),*,domain="general",engineering=True):
         started = perf_counter()
-        prev_key = tuple(previous) if isinstance(previous, (list, tuple)) else ()
+        prev_key = tuple(x for x in previous[:2] if isinstance(x, str)) if isinstance(previous, (list, tuple)) else ()
         cache_key = (raw, instruction, prev_key, domain, engineering)
         with self.lock:
             cached = self._retrieve_cache.get(cache_key)

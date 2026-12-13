@@ -29,7 +29,7 @@ def normalize_target(target, *, allow_legacy=True):
             return "generic"
     return None
 MAX_MODEL_PROMPT=64000
-URL=re.compile(r"https?://[^\s<>\]\u3000-\u303f，。；（）()\"'‘’“”]+",re.I)
+URL=re.compile(r"https?://[^\s<>[\]`\u3000-\u303f，。；！？：（）()\"'‘’“”]+",re.I)
 SLASH=re.compile(r"(?<![/:\w])/(poteto-mode|sharpen|reframe|interrogate|arena|swarm|correct|in-your-own-words|teach|unslop|blast-radius|[a-z][a-z0-9]*(?:-[a-z0-9]+)+)(?![\w/-])",re.I)
 LEADING=re.compile(r"(?m)^(\s*(?:[-*>]\s*)?)/(?!/)([\w-]+)(?=[ \t]|$)")
 NATURAL={"sharpen":"明确范围与验收","reframe":"重新表述问题","poteto-mode":"按任务选择步骤",
@@ -48,8 +48,8 @@ def visible(value,original,limit=900):
     value=text(value,limit)
     value=SLASH.sub(lambda m:NATURAL.get(m[1].lower(),"按任务需要验证"),value)
     value=LEADING.sub(lambda m:m[1]+NATURAL.get(m[2].lower(),"按任务要求处理"),value)
-    allowed={m.group(0).rstrip(").,;") for m in URL.finditer(original)}
-    return URL.sub(lambda m:m[0] if m[0].rstrip(").,;") in allowed else "（链接待核实）",value)
+    allowed={m.group(0).rstrip(".,;:!?") for m in URL.finditer(original)}
+    return URL.sub(lambda m:m[0] if m[0].rstrip(".,;:!?") in allowed else "（链接待核实）",value)
 
 
 def excerpt(row):
