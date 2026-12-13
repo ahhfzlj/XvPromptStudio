@@ -1,4 +1,5 @@
 """Native HTTP adapters for direct, text-only generation."""
+import math
 from urllib.parse import quote
 
 from provider_transport import ProviderError, classify, http_call, ndjson, read_json, sse
@@ -20,12 +21,18 @@ def estimate(config, usage):
         return None
     cached = usage.get("cache_hit_tokens", 0)
     uncached = usage.get("cache_miss_tokens", usage["input_tokens"] - cached)
+    out_tokens = usage["output_tokens"]
     if cached and "cache_price" not in config:
         return None
-    if cached + uncached != usage["input_tokens"] or uncached < 0:
+    if (any(type(v) is not int or v < 0 for v in (usage["input_tokens"], out_tokens, cached, uncached))
+            or cached + uncached != usage["input_tokens"]):
         return None
-    amount = (uncached * config["input_price"] + cached * config.get("cache_price", 0)
-              + usage["output_tokens"] * config["output_price"]) / 1_000_000
+    prices = (config["input_price"], config["output_price"], config.get("cache_price", 0))
+    if any(isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(p) or p < 0 for p in prices):
+        return None
+    amount = (uncached * prices[0] + cached * prices[2] + out_tokens * prices[1]) / 1_000_000
+    if not math.isfinite(amount) or amount < 0:
+        return None
     return {"amount": amount, "currency": config.get("currency", "CNY"), "kind": "estimate"}
 
 

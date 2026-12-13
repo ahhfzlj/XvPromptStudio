@@ -150,7 +150,7 @@ class FlowReference:
     def update(self, data):
         prepared = self.validate(data)
         with self.lock:
-            self.override.parent.mkdir(exist_ok=True)
+            self.override.parent.mkdir(parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=self.override.parent, delete=False) as output:
                 path = Path(output.name)
             try:

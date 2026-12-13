@@ -201,7 +201,7 @@ def fetch(query, ref, path):
     if parts[-1]!="SKILL.md":
         raise ValueError("请选择 SKILL.md。")
     prefix = path[:-8]
-    cached = _take(repo, ref)
+    cached = _take(repo, ref) or (None if ref else _take(repo, "HEAD"))
     if cached and cached[0]=="zip":
         return _from_zip(repo,ref,path,cached[1])
     try:

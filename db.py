@@ -9,6 +9,7 @@ import sqlite3
 import uuid
 
 from engine import text
+from optimizer_context import options as optimization_options
 
 KINDS = ("favorite", "template", "history")
 IDENTIFIER = re.compile(r"[a-f0-9]{32}|[a-f0-9]{64}")
@@ -27,9 +28,17 @@ def clean_draft(draft):
     if not isinstance(draft, dict):
         return {}
     answers = draft.get("answers", {})
+    opt = draft.get("optimization")
+    extra_opt = {}
+    if isinstance(opt, dict) and opt:
+        try:
+            extra_opt = {"optimization": optimization_options(opt)}
+        except ValueError:
+            extra_opt = {}
     return {
         "requirement": text(draft.get("requirement")),
         **({"target":text(draft.get("target"),40)} if draft.get("target") else {}),
+        **extra_opt,
         "tool": text(draft.get("tool"), 40),
         "scenario": text(draft.get("scenario"), 40),
         "answers": {key: text(answers.get(key), 1500) for key in

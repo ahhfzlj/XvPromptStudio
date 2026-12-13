@@ -24,6 +24,7 @@ from ai_providers import NoRedirect
 
 NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*", re.ASCII)
 SAFE_PART = re.compile(r"[^<>:\"|?*\x00-\x1f\\]+")
+WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 GITHUB_PART = re.compile(r"[A-Za-z0-9_.-]{1,100}", re.ASCII)
 MAX_PACKAGE = 8 * 1024 * 1024
 MAX_FILE = 1024 * 1024
@@ -47,7 +48,8 @@ def path_parts(value):
     if not isinstance(value, str) or len(value) > 450:
         raise ValueError("Skill 文件路径无效。")
     parts = tuple(value.split("/"))
-    if any(p in ("", ".", "..") or not SAFE_PART.fullmatch(p) or p.endswith((".", " ")) for p in parts):
+    if any(p in ("", ".", "..") or not SAFE_PART.fullmatch(p) or p.endswith((".", " "))
+           or p.split(".", 1)[0].upper() in WINDOWS_RESERVED for p in parts):
         raise ValueError("Skill 文件路径无效。")
     return parts
 
