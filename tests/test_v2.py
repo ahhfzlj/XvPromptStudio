@@ -26,7 +26,7 @@ OPENER=build_opener(ProxyHandler({}))
 
 def output(prompt,new=False):
     body=json.loads(prompt.split("\n\n",1)[1])
-    cid=next(iter(body["knowledge_guide"]["examples"]))
+    cid="teach"
     return json.dumps({"compiled_prompt":"只在本机运行记账，刷新后验证数据还在。" if new else
                         "做一个本地记账工具。验证刷新后数据仍保存。",
                        "selected_kb_ids":[cid],"selection_reasons":{cid:"保留目标，检查真实数据"},
@@ -135,7 +135,7 @@ class V2ApiTests(unittest.TestCase):
 
     def start_payload(self,operation="compile-initial"):
         return {"requirement":FIXTURE,"target":"generic","operation":operation,
-                "provider":"codex","confirmed":True,"auto_match_skills":False}
+                "provider":"codex","confirmed":True,"auto_match_skills":False,"allow_methods":True}
 
     def test_local_bridge_and_model_off(self):
         data=self.start_payload()
@@ -148,7 +148,7 @@ class V2ApiTests(unittest.TestCase):
         self.srv.store.set_settings({"enabled":True,"provider":"codex"})
         prompts=[]
         def model(_config,_secrets,prompt,cancel=None,on_event=None,resources=None):
-            resources.invoke("read_knowledge",{"card_id":next(iter(resources.guide()["examples"]))})
+            resources.invoke("read_knowledge",{"card_id":"teach"})
             resources.deliver()
             prompts.append(prompt)
             return {"text":output(prompt,new=len(prompts)>1),"billing":"subscription","usage":{}}

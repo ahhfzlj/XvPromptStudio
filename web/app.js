@@ -452,7 +452,7 @@ function status(force = false) {
 
 
 const optimizeChecks = {
-  auto_match_skills:'#auto-match-skills',preserve_intent:'#preserve-intent',
+  allow_methods:'#allow-methods',local_first:'#local-first',auto_match_skills:'#auto-match-skills',preserve_intent:'#preserve-intent',
   low_cost_first:'#low-cost-first',include_strategy:'#include-strategy'
 };
 let skillPreviewTimer, skillPreviewRequest, skillRenderVersion = 0;
@@ -486,11 +486,12 @@ function setOptimizationOptions(options) {
   setPressed($$('[data-intensity]'), options?.intensity || 'standard', 'intensity');
   tabMotion.get($('#intensity-tabs'))?.update();
   for (const [key, selector] of Object.entries(optimizeChecks)) {
-    $(selector).checked = options?.[key] ?? key !== 'include_strategy';
+    $(selector).checked = options?.[key] ?? (!['include_strategy','local_first','allow_methods'].includes(key));
   }
   queueSkillPreview();
 }
 
+$('#requirement')?.addEventListener('input',queueSkillPreview);
 $('#tools-disabled')?.addEventListener('change',queueSkillPreview);
 function queueSkillPreview() {
   if (!$('#task-domain')) return;
@@ -506,18 +507,38 @@ function queueSkillPreview() {
   const automatic = provider==='antigravity';
   $('#direct-mode').hidden = !provider || provider==='codex' || automatic;
   if ($('#direct-mode').hidden) direct.checked=false;
+  $('#methods-option').hidden = automatic || direct.checked || options.local_first;
+  $('#local-first').disabled = automatic || direct.checked;
   if (automatic || direct.checked || !options.auto_match_skills) {
     preview.textContent = automatic ? 'Antigravity 仅支持无工具优化，无法读取知识库与 Skills。' :
-      direct.checked ? '无工具模式' : '已关闭自动匹配';
+      direct.checked ? '无工具模式' : '通用优化 · 不使用 Skill';
     return;
   }
   const request = new AbortController();
   skillPreviewRequest = request;
   skillPreviewTimer = setTimeout(async () => {
     try {
-      const data = await api('skills/preview',{target:currentTarget(),...options},request.signal);
+      const data = await api('skills/preview',{requirement:$('#requirement').value,target:currentTarget(),...options},request.signal);
       if (request.signal.aborted) return;
       preview.textContent = data.notice;
+      const sem = data.semantic;
+      if (sem?.state) {
+        const labels = {ready:'BGE-M3 · 本地语义检索',missing:'未安装模型包 · 使用基础调度',
+          failed:'模型校验或加载失败 · 已回退至基础调度',building:'正在建立本地语义索引，当前使用基础调度'};
+        const names = sem.candidates.slice(0,3).map(row=>row.name);
+        notice.textContent = (labels[sem.state] || '准备语义模型') +
+          (names.length ? ' · 相似候选（未调用） '+names.join('、') : '');
+        notice.hidden = false;
+        if (['missing','failed'].includes(sem.state)) {
+          notice.append(' ',button('安装 BGE-M3',async()=>{
+            if (!confirm('从 Hugging Face 下载约 586 MB 的 BGE-M3 INT8 模型并校验？只下载模型，不上传需求或 Skill。')) return;
+            await api('skills/install-model',{confirmed:true});
+            queueSkillPreview();
+          },'quiet'));
+        }
+        if (sem.state==='downloading') notice.textContent='正在下载 BGE-M3 · '+sem.progress+'%';
+        if (['building','loading','downloading'].includes(sem.state)) skillPreviewTimer=setTimeout(queueSkillPreview,1200);
+      }
     } catch {
       if (!request.signal.aborted) preview.textContent = '暂时无法读取 Skills 状态';
     }
@@ -861,11 +882,14 @@ function dispatchTrace(skills) {
       file.estimated_tokens.toLocaleString()+' 估算 Token · '+(file.delivered ? '完整送入上下文' : file.delivered===false ? file.status : status);
   };
   return [
+    el('h4',{},'本次采用'),
+    el('p',{},skills.declared?.length ? skills.declared.join(' + ') : '未声明采用专业 Skill'),
     el('h4',{},'发现范围'),
     el('p',{},el('strong',{},'已安装 '),
       skills.installed.length ? skills.installed.map(item=>item.name+'（'+
         (item.enabled?'启用':'停用')+'，'+(safetyLabels[item.risk] || item.risk)+'）').join('、') : '无'),
     el('p',{},el('strong',{},'已启用 '),names(skills.enabled)),
+    skills.local ? el('p',{},'本地单轮 · '+skills.local.notice+' · 目录估算 '+skills.local.catalog_tokens+' → 0 tokens，实际附带正文约 '+skills.local.body_tokens+' tokens') : null,
     skills.declared ? null : el('p',{},'旧版预选 '+names(skills.preselected)),
     el('p',{},el('strong',{},'模型可发现 '),names(skills.discoverable)),
     el('h4',{},'实际激活与排除'),
@@ -895,6 +919,10 @@ function optimizationTrace(result) {
   const costs = Object.entries(traceTokenLabels).map(([key,label])=>label+' '+tokenValue(trace.context_tokens[key] ?? 0));
   return el('div',{class:'optimization-detail'},el('h3',{},'诊断与 Skill 调度'),
     facts.length ? el('div',{class:'optimization-diagnosis'},facts) : el('p',{},'未记录需要补充的诊断项。'),
+    trace.semantic_search?.candidates?.length ? el('details',{},
+      el('summary',{},'BGE-M3 本地检索 · '+trace.semantic_search.total+' 项中检索 · '+trace.semantic_search.elapsed_ms+' ms'),
+      el('p',{},'以下按混合得分排序，余弦相似度不代表采用概率。'),
+      listItems(trace.semantic_search.candidates.map(row=>row.name+' · '+row.similarity))) : null,
     ...(Array.isArray(skills.installed) ? dispatchTrace(skills) : [
       el('h4',{},'辅助预选'),skills.preselected.length ? listItems(skills.preselected.map(item=>item.name)) : el('p',{},'无辅助预选。'),
       el('h4',{},'实际激活'),skills.activated.length ? listItems(skills.activated.map(item=>item.name+(item.reason?' · '+item.reason:''))) : el('p',{},'本次无 Skill 激活。'),
@@ -902,7 +930,7 @@ function optimizationTrace(result) {
     ]),
     trace.knowledge_trace ? el('div',{},el('h4',{},'知识库检索与读取'),
       trace.knowledge_trace.searches.length ? listItems(trace.knowledge_trace.searches.map(e=>
-        (e.arguments?.query || '检索')+' · '+(e.matches?.join('、') || e.reason || '无匹配'))) : el('p',{},'本次未检索，可按 ID 直接读取。'),
+        (e.arguments?.query || '检索')+' · '+(e.matches?.join('、') || e.reason || '无匹配'))) : el('p',{},trace.knowledge_trace.available===false ? '本次未开放工程方法库。' : '本次未检索。'),
       el('p',{},'已送入上下文 '+(trace.knowledge_trace.read.join('、') || '无')),
       el('h4',{},'模型声明采用'),
       trace.contributions.length ? listItems(trace.contributions.map(e=>
@@ -1124,7 +1152,7 @@ async function optimize(refine = false, feedback = false) {
   const textOnly=$('#'+kind+'-text-only')?.checked || false;
   if (feedback && !images.length) throw Error('请先添加生成结果图。');
   const target = currentTarget();
-  const options = refine ? {} : optimizationOptions();
+  const options = refine ? {allow_methods:$('#allow-methods').checked,local_first:$('#local-first').checked,auto_match_skills:$('#auto-match-skills').checked} : optimizationOptions();
   if (!raw || (refine && !instruction)) throw new Error('请写下希望继续修改的地方。');
   const run = {operation:crypto.randomUUID(),epoch:++state.optimizeEpoch,controller:new AbortController(),
     dispatched:false,streamStarted:false,pendingCancel:false};
@@ -1240,6 +1268,17 @@ function renderOutput() {
     }
     $('#model-usage').textContent=fields.filter(Boolean).join(' · ');
   }
+  $('#resource-summary')?.remove();
+  if (result.trace?.skills_trace) {
+    const adopted = result.trace.skills_trace.declared || [];
+    const rounds = result.model_calls ? ' · 模型调用 '+result.model_calls+' 次' : '';
+    const summary = adopted.length ? '模型声明采用 '+adopted.join(' + ') : '未声明采用 Skill';
+    $('#compiled-prompt').after(el('p',{id:'resource-summary',class:'text-muted'},summary+rounds));
+  }
+  $('#intent-warning')?.remove();
+  if (result.intent_review?.length) {
+    $('#refine-form').before(el('p',{id:'intent-warning',role:'status'},'复制前请核对，以下要求未逐字出现（可能已改写）　'+result.intent_review.join(' · ')));
+  }
   $('#refine-form').hidden=!result.id;
   const details=$('#learning-content');
   cancelBatch(details);
@@ -1256,7 +1295,7 @@ function renderOutput() {
         source.reason && !result.trace?.knowledge_trace ? el('p',{},'AI 选用理由　'+source.reason) : null,
         source.verbatim_en ? el('blockquote',{},source.verbatim_en) : el('p',{},'可查看原始资料索引。'),
         sourceLink(source.source_url,'打开来源'))),
-      !(result.sources || []).length ? el('p',{},'这一版没有引用需要验证的资料。') : null),
+      !(result.sources || []).length ? el('p',{},'这一版没有引用知识卡。') : null),
     learningCard('这次主要改了什么',
       ...optimizationDetails(result),
       el('details',{},el('summary',{},'我的原话'),el('pre',{class:'snippet'},result.requirement)),

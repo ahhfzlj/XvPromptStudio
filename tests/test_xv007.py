@@ -155,7 +155,7 @@ class SkillTests(TestCase):
         with patch.object(self.skills,"instructions",wraps=self.skills.instructions) as body, \
              patch.object(self.skills,"reference",wraps=self.skills.reference) as reference:
             response = preview(self.skills,request,"google_flow",options())
-            self.assertEqual(response["discoverable_count"],3)
+            self.assertEqual(response["discoverable_count"],len(self.skills.builtins))
             self.assertEqual(response["matched_skills"],[])
             r=Resources(None,self.skills,None,allow_kb=False)
             body.assert_not_called()
@@ -258,7 +258,7 @@ class RouteTests(TestCase):
         with self.assertRaises(HTTPError) as error:
             self.request("skills", token=False)
         self.assertEqual(error.exception.code,403)
-        self.assertEqual(len(self.request("skills")["skills"]),3)
+        self.assertEqual(len(self.request("skills")["skills"]),9)
         self.assertIn("default-src 'none'", self.headers["Content-Security-Policy"])
         old = self.request("bridge",{"requirement":"旧请求测试","target":"generic"})
         self.assertIn("旧请求测试",old["text"])

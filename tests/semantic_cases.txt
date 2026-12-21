@@ -1,0 +1,40 @@
+startup|Diagnose slow application startup and performance bottlenecks|程序打开特别慢|点开软件得等半天|启动耗时怎么降|冷启动卡住几秒|双击后窗口迟迟不出来
+layout|Improve visual hierarchy and spacing in software interfaces|让软件看起来更高级|页面按钮太挤|调整界面层次|菜单间距乱糟糟|首页排版没重点
+wallpaper|Compose desktop wallpapers with room for icons|想做手机壁纸|电脑桌面左侧给图标留白|锁屏背景设计|双屏桌布|给显示器换张背景
+anime|Illustrate Japanese anime characters with cel shading|日漫风少女|赛璐璐上色|画二次元男主|动漫人物立绘|日系动画角色设定图
+portrait|Plan portrait photography lighting and lens settings|人像摄影用什么镜头|棚拍怎么布光|拍半身照的焦距|逆光拍人脸|证件照灯怎么摆
+mail|Draft polite business emails and letters|客户邮件措辞|写一封商务信|礼貌回复供应商|给老板发延期邮件|给合作方发函
+fiction|Develop plot twists in novels and short stories|小说反转|故事情节构思|悬疑小说结局|短篇故事大纲|怎么安排伏笔
+character|Analyze fictional characters and their motivations|分析芙宁娜为什么孤独|主角动机是什么|小说人物心理分析|反派为什么背叛|解读角色转变
+translate|Translate text between Chinese and English|帮我中译英|英文翻成中文|双语翻译|译成地道英语|把这篇英语文章译成汉语
+sql|Optimize slow SQL queries and database indexes|数据库查询太慢|SQL索引设计|慢查询排查|数据库执行计划|怎么加快联表查询
+test|Write unit tests for software functions|给函数写测试|补单元测试|测试用例覆盖率|为这段代码写断言|自动测试函数边界
+git|Resolve git merge conflicts and manage branches|合并分支冲突|git分支管理|解决代码合并冲突|分支怎么合并|处理合并时的冲突标记
+bug|Debug Python exceptions and tracebacks|Python报错|解释异常堆栈|脚本抛异常|定位Python错误|分析报错日志
+css|Fix responsive mobile CSS layouts|手机网页溢出|响应式CSS|小屏网页错位|移动端样式适配|调整媒体查询
+chart|Visualize data in charts and graphs|数据做成图表|绘制柱状图|趋势可视化|折线图怎么画|用图表对比数据
+excel|Create spreadsheet formulas in Excel|表格求和公式|Excel函数|电子表格自动计算|单元格公式|用表格函数查找数值
+resume|Edit resumes for job applications|求职简历|优化履历|简历项目经历|应聘简历润色|个人简历怎么写
+interview|Practice job interviews with mock questions|面试模拟|求职面试题|扮演面试官|练习面试回答|技术面试准备
+speech|Write speeches for public events|写演讲稿|大会发言|致辞稿|公众演说|毕业典礼讲话
+meeting|Summarize meeting minutes and action items|会议纪要|开会记录整理|会议总结|提取会上待办|讨论记录归纳
+paper|Review academic research papers and methodology|论文评审|研究方法分析|学术论文审稿|检查论文实验设计|评估研究质量
+math|Explain algebra problems step by step|代数题讲解|一元二次方程|求解方程步骤|代数怎么学|数学题分步骤
+physics|Tutor students in classical mechanics|牛顿力学|物理受力分析|经典力学辅导|解释惯性|动量守恒怎么理解
+language|Teach English grammar and vocabulary|英语语法|背英语单词|讲解英语时态|英语词汇学习|定语从句怎么用
+travel|Plan travel itineraries and sightseeing routes|旅行路线安排|三日游行程|旅游景点规划|假期出游攻略|自由行路线
+recipe|Create recipes and cooking instructions|晚餐菜谱|红烧肉怎么做|家常菜做法|烹饪教程|给我一个食谱
+plants|Identify plant species from leaf specimens|识别植物种类|根据树叶辨认树种|植物标本鉴定|这片叶子是什么植物|植物分类识别
+music|Compose melodies and chord progressions|创作旋律|编曲和弦|谱曲|给副歌配和弦|写一段曲调
+video|Plan camera movements and video storyboards|视频分镜|短片运镜|镜头脚本|拍摄分镜表|视频镜头运动
+logo|Design brand identity and logos|品牌标志|设计商标|公司logo|品牌视觉识别|店铺图标设计
+product|Write advertising copy for ecommerce product listings|商品卖点文案|网店商品详情|电商广告词|产品推广文案|淘宝商品描述
+book|Summarize book chapters for readers|章节摘要|读书梗概|总结这本书|每章重点概括|书籍内容提要
+poem|Compose original poetry and verse|写首诗|创作诗歌|押韵诗句|七言绝句|现代诗创作
+audio|Reduce background noise in audio recordings|录音降噪|去除底噪|音频杂音|人声录音有噪声|消除录音中的嗡嗡声
+font|Choose typography and font pairings|字体搭配|选英文字体|标题和正文配字|字体组合|字形选择
+game|Design rules for tabletop board games|桌游规则|棋盘游戏机制|桌面游戏玩法|设计卡牌桌游|多人桌游胜负条件
+survey|Design customer feedback questionnaires|客户问卷|设计满意度调查|用户调查题目|反馈问卷设计|顾客意见调查
+podcast|Prepare podcast episodes and host scripts|播客脚本|播客选题|音频节目主持稿|播客大纲|播客开场白
+calendar|Organize weekly schedules and time blocks|一周时间安排|日程规划|时间块管理|每周计划表|排日历
+garden|Plan home garden layouts and flower beds|庭院设计|花坛布局|家庭花园规划|院子种花布局|花园景观方案

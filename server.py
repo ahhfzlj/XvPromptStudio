@@ -34,11 +34,16 @@ class XvServer(ThreadingHTTPServer):
         directory = Path(directory)
         resources = Path(resources)
         self.web = resources / "web"
-        self.kb = json.loads((resources / "assets/seed_kb.json").read_text(encoding="utf-8"))
-        self.license = (resources / "assets/PSTACK-LICENSE.txt").read_text(encoding="utf-8")
+        seed = resources / "assets/seed_kb.json"
+        license_file = resources / "assets/PSTACK-LICENSE.txt"
+        self.kb = json.loads(seed.read_text(encoding="utf-8")) if seed.is_file() else {"entries":[],"catalogs":[]}
+        self.license = license_file.read_text(encoding="utf-8") if license_file.is_file() else ""
         self.store = Store(directory)
         self.knowledge = Knowledge(self.kb,directory)
         self.skills = SkillsStore(resources,directory)
+        from semantic import SemanticIndex
+        self.skills.semantic=SemanticIndex(Path(directory).parent/"models"/"bge-m3",directory)
+        self.skills.semantic.refresh([item for item in self.skills.list() if item["enabled"]])
         self.flow = FlowReference(resources,directory)
         self.preferences = Preferences(directory)
         self.operations = {}
@@ -369,6 +374,11 @@ class Handler(BaseHTTPRequestHandler):
             if route.endswith("/projects"):
                 return {"projects":github_catalog.projects(data.get("query"),data.get("ref"))}
             return github_catalog.choices(data.get("repo"),data.get("ref"),data.get("folder"))
+        if route == "/api/skills/install-model":
+            if data.get("confirmed") is not True:
+                raise ValueError("请确认下载模型包。")
+            srv.skills.semantic.install([row for row in srv.skills.list() if row["enabled"]])
+            return {"state":srv.skills.semantic.state}
         if route == "/api/skills/preview":
             target = normalize_target(data.get("target","generic"))
             if target is None:

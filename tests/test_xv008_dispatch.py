@@ -34,7 +34,7 @@ class DispatchTests(TestCase):
         upload(self.store,"specialist",self.body,{self.ref_path:self.reference})
         upload(self.store,"inactive","已停用正文只用于检测隔离。")
         self.store.enable("inactive",False,False)
-        for number in range(8):  # Keep 12 discoverable skills including the 3 built-ins.
+        for number in range(8):
             upload(self.store,"supplement-"+str(number),"未选 Skill 不应在模型请求中出现。")
 
     def compile(self,low,replies=None,auto=True):
@@ -45,7 +45,7 @@ class DispatchTests(TestCase):
             calls.append((message,context))
             if auto:
                 self.assertNotIn("inactive",resources.items)
-                self.assertEqual(len(call_catalog(context)),12)
+                self.assertEqual(len(call_catalog(context)),len(self.store.list())-1)
                 resources.invoke("read_skill",dict(skill_id="image-prompting"))
                 full=resources.invoke("read_skill",dict(skill_id="specialist"))
                 self.assertTrue(full["content"].endswith(self.body))
@@ -71,9 +71,9 @@ class DispatchTests(TestCase):
             self.assertNotIn("未选 Skill 不应",str(calls))
             catalogs.append(call_catalog(calls[0][1]))
             trace=result["trace"]["skills_trace"]
-            self.assertEqual(len(trace["discoverable"]),12)
-            self.assertEqual(len(trace["installed"]),13)
-            self.assertEqual(len(trace["excluded"]),10)
+            self.assertEqual(len(trace["discoverable"]),len(self.store.list())-1)
+            self.assertEqual(len(trace["installed"]),len(self.store.list()))
+            self.assertEqual(len(trace["excluded"]),len(self.store.list())-3)
             self.assertEqual(trace["declared"],["specialist"])
             self.assertEqual([r["id"] for r in trace["selected"]],["image-prompting","specialist"])
             self.assertTrue(all(f["complete"] and f["delivered"] for f in trace["loaded_instructions"]))

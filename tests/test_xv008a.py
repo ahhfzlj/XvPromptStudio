@@ -137,7 +137,7 @@ class SemanticTests(TestCase):
             self.assertNotIn("对外可达性",system)
             self.assertNotIn("catalog",data)
             self.assertNotIn("methods",data)
-            self.assertIn("knowledge_guide",data)
+            self.assertNotIn("knowledge_guide",data)
             self.assertFalse(result["trace"]["knowledge_trace"]["read"])
 
     def test_long_form_has_no_old_cap_and_diagnosis_keeps_secondary_fields(self):

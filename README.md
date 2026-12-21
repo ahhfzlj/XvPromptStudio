@@ -1,6 +1,14 @@
-# Xv V2 提示词优化器
+# XvPromptStudio 2.2.0
+
+[Windows 发行包](https://github.com/ahhfzlj/XvPromptStudio/releases/tag/v2.2.0) · [BGE-M3 安装、路由与实测](docs/BGE.md)
+
+Full 内置 BGE-M3 INT8，Lite 支持手动安装。解压后双击 XvPromptStudio.exe。升级前备份 data。模型只在本地进行检索，最终生成使用你选择的服务。
 
 用自己的话写下需求，点「智能优化」。可以复制结果，或在下方直接说「再短一点」「保留验证步骤」。展开学习详情可看模型理解、选用的方法、来源和术语。
+
+## 智能调度与快速单轮
+
+默认由模型按需发现和组合 Skill，工程方法库单独开启。可勾选快速单轮切换成本地文本匹配。[使用示例、预算和限制](docs/本地单轮优化.md)
 
 ## 第一次打开
 

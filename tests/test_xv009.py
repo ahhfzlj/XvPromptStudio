@@ -76,7 +76,7 @@ class NativeTests(TestCase):
             resources.invoke("read_knowledge",dict(card_id="sharpen"))
             return json.dumps(dict(compiled_prompt="示例",knowledge_ids=["teach","sharpen","image-prompting","xxx","teach"],
                 skill_ids=["image-prompting","teach"],contributions={"image-prompting":"示例","teach":"缺失引文"}))
-        result=compile_request(self.app.knowledge,reply,"示例",skills=self.app.skills)
+        result=compile_request(self.app.knowledge,reply,"示例",skills=self.app.skills,optimization={"allow_methods":True})
         self.assertEqual(result["knowledge_ids"],["teach"])
         self.assertEqual(result["skill_ids"],["image-prompting"])
         self.assertEqual(result["rejected_ids"],5)

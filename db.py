@@ -34,6 +34,9 @@ def clean_draft(draft):
     if isinstance(opt, dict) and opt:
         try:
             extra_opt = {"optimization": optimization_options(opt)}
+            for field in ("local_first","allow_methods"):
+                if field not in opt:
+                    extra_opt["optimization"].pop(field, None)
         except ValueError:
             extra_opt = {}
     return {

@@ -172,7 +172,13 @@ class ImplicitInvariantTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="xv-inv-i06-") as td:
             kb = Knowledge(SEED, td)
             self.addCleanup(kb.db.close)
-            card_id = next(iter(kb.cards))
+            blocked = next(key for key, row in kb.cards.items() if not kb.routable(row))
+            denied = Resources(kb, None, None, match=False, allow_kb=True)
+            self.assertIn("error", denied.invoke("read_knowledge", {"card_id": blocked}))
+            denied.confirm_mcp({"tool":"read_knowledge","status":"completed","arguments":{"card_id":blocked}})
+            denied.deliver(require_confirmation=True)
+            self.assertFalse(denied.events[0]["delivered"])
+            card_id = next(key for key, row in kb.cards.items() if kb.routable(row))
             for n_reads in range(1, 4):
                 for n_confirmed in range(0, 4):
                     for n_failed in range(0, 2):

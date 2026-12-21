@@ -162,6 +162,7 @@ def fallback_browser(server):
 def main():
     started = time.monotonic()
     parser = argparse.ArgumentParser()
+    parser.add_argument("--check-embedding", action="store_true")
     parser.add_argument("--smoke-file")
     parser.add_argument("--smoke-model", action="store_true")
     parser.add_argument("--smoke-initial-only", action="store_true")
@@ -169,6 +170,13 @@ def main():
         parser.add_argument("--serve", action="store_true")
         parser.add_argument("--data-dir")
     args = parser.parse_args()
+    if args.check_embedding:
+        from semantic import Encoder
+        from paths import install_root
+        import numpy as np
+        enc=Encoder(install_root()/"models"/"bge-m3")
+        x=enc.encode("程序启动耗时太长")
+        return 0 if x.size==1024 and np.dot(x,enc.encode("slow startup"))>np.dot(x,enc.encode("garden flowers")) else 1
     serve = getattr(args, "serve", False)
     directory = Path(args.data_dir).resolve() if getattr(args, "data_dir", None) else data_root()
     if serve:

@@ -15,6 +15,8 @@ function Test-WithinProject([string]$path) {
 }
 
 if ($Publish) {
+    Test-WithinProject $target
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
     $targetExe = Join-Path $target 'XvPromptStudio.exe'
     $active = @(Get-Process -Name 'XvPromptStudio' -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -eq $targetExe -or !$_.Path })
@@ -65,7 +67,7 @@ $env:PYINSTALLER_CONFIG_DIR = Join-Path $PSScriptRoot '.cache'
 Push-Location -LiteralPath $project
 try {
     $argsBundle=@('--noconfirm','--onedir','--windowed','--name','XvPromptStudio','--noupx',
-        '--exclude-module','hypothesis','--exclude-module','z3','--exclude-module','pytest',
+        '--collect-binaries','onnxruntime','--exclude-module','huggingface_hub','--exclude-module','hypothesis','--exclude-module','z3','--exclude-module','pytest',
         '--add-data',((Join-Path $project 'web')+';web'),'--add-data',((Join-Path $project 'assets')+';assets'),
         '--distpath',$staging,'--workpath','build\.work','--specpath','build\.work','app.py')
     & $python -m PyInstaller @argsBundle
@@ -74,7 +76,12 @@ try {
     $leaked = @(Get-ChildItem -LiteralPath $internal -Force -Recurse -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -match '^(hypothesis|z3|libz3)' })
     if ($leaked.Count) { throw ('Dev-only package leaked into bundle: ' + ($leaked[0].FullName)) }
+    $packages=Join-Path $project '.venv/Lib/site-packages'
+    Copy-Item -LiteralPath (Join-Path $packages 'onnxruntime/LICENSE') -Destination (Join-Path $staged 'ONNX-LICENSE.txt')
+    Copy-Item -LiteralPath (Join-Path $packages 'onnxruntime/ThirdPartyNotices.txt') -Destination $staged
+    Copy-Item -LiteralPath (Join-Path $packages 'numpy-2.5.5.dist-info/licenses') -Recurse -Destination (Join-Path $staged 'numpy-licenses')
     Copy-Item -LiteralPath (Join-Path $project '使用说明.txt') -Destination $staged
+    Copy-Item -LiteralPath (Join-Path $project 'docs/本地单轮优化.md') -Destination (Join-Path $staged '智能调度说明.txt')
     Copy-Item -LiteralPath (Join-Path $project 'assets\PSTACK-LICENSE.txt') -Destination $staged
     Get-Item -LiteralPath (Join-Path $staged 'XvPromptStudio.exe') | Select-Object FullName,Length
 } finally {

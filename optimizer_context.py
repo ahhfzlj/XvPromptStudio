@@ -11,7 +11,7 @@ from engine import text
 DOMAINS = {"auto":"自动识别", "general":"通用任务", "coding":"编程开发",
            "writing":"写作表达", "image":"图像创作", "learning":"学习研究"}
 INTENSITIES = ("light", "standard", "deep")
-CONFIG_FIELDS = ("auto_match_skills", "preserve_intent", "low_cost_first", "include_strategy")
+CONFIG_FIELDS = ("allow_methods", "local_first", "auto_match_skills", "preserve_intent", "low_cost_first", "include_strategy")
 PREVIEW_SIGNALS = {
     "image":("壁纸","二次元","插画","图像","生图","构图","参考图","电脑桌面","画一张","anime","wallpaper","illustration","image"),
     "coding":("代码","编程","开发","数据库","网页","接口","重构","python","javascript","sql","api","bug"),
@@ -39,7 +39,7 @@ def options(payload=None, previous=None):
             raise ValueError("请选择有效的任务领域与优化强度。")
         values[field] = value
     for field in CONFIG_FIELDS:
-        value = payload.get(field, prior.get(field, field != "include_strategy"))
+        value = payload.get(field, prior.get(field, field not in ("include_strategy","local_first","allow_methods")))
         if type(value) is not bool:
             raise ValueError("优化开关须为布尔值。")
         values[field] = value
@@ -73,15 +73,23 @@ def summary(item):
 
 
 def preview(store, raw, target, config):
+    from semantic import shortlist, augment
     items=enabled_skills(store,config)
+    items,report=shortlist(store,items,raw,target) if config["auto_match_skills"] else (items,{})
+    if config.get("local_first"):
+        from local_route import route
+        plan=augment(route(raw,target,config["domain"],items),report,items,target,config["domain"])
+        return dict(domain=plan["domain"],matched_skills=[],preselected_skills=plan["selected"],
+                    selection="local",semantic=report,discoverable_count=len(plan["selected"]),
+                    notice="本地单轮 · "+DOMAINS[plan["domain"]]+" · "+plan["notice"]+f" · 省去目录约 {estimated_tokens(skill_catalog(items)) if items else 0} tokens（正文另计）")
     return dict(domain=hinted_domain(raw,target,config["domain"]),matched_skills=[],preselected_skills=[],
-                selection="agent",discoverable_count=len(items),
-                notice=f"已启用 {len(items)} 项 Skills，由 Agent 按语义自主发现与按需读取。")
+                selection="agent",semantic=report,discoverable_count=len(items),
+                notice=f"Agent 可从 {len(items)} 项 Skill 中按语义自主发现，按需组合，也可直接优化。")
 
 
 def skill_catalog(items):
     rows = [{**{key:value for key,value in summary(item).items() if key!="source"},
-             "references":item["references"]} for item in items]
+             **{k:item["metadata"][k][:320] for k in ("tags","examples") if item["metadata"].get(k)}} for item in items]
     return "<available_skills>\n"+escape(json.dumps(rows,ensure_ascii=False,separators=(",",":")),quote=False)+"\n</available_skills>"
 
 

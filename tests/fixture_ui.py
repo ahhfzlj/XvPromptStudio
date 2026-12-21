@@ -25,8 +25,10 @@ def model(config,secrets,prompt,cancel=None,on_event=None,images=(),resources=No
             if path:
                 resources.invoke("read_skill_reference",{"skill_id":name,"path":path})
         context["platform_reference"]=resources.invoke("read_platform_reference",{"platform":"google_flow"})
-    candidate=resources.invoke("search_knowledge",{"query":"表达"})[0]["card_id"]
-    resources.invoke("read_knowledge",{"card_id":candidate})
+    candidate="fake-id"
+    if "search_knowledge" in resources.tools:
+        candidate=resources.invoke("search_knowledge",{"query":"teach"})[0]["card_id"]
+        resources.invoke("read_knowledge",{"card_id":candidate})
     resources.deliver()
     if on_event:
         on_event({"type":"thinking"})

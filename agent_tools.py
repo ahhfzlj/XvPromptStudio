@@ -21,7 +21,7 @@ def schema(name,description,*keys):
 TOOLS = [
     schema("read_skill","Read complete instructions for a skill advertised in available_skills.","skill_id"),
     schema("read_skill_reference","Read an indexed reference from that Skill, using its exact relative path.","skill_id","path"),
-    schema("search_knowledge","Search all 土豆姐 knowledge cards by Chinese or English concepts. Returns card_id and usage.","query","category?"),
+    schema("search_knowledge","Optional engineering and AI agent methods. Only search for a specific method that helps the task; never search by incidental words or numbers.","query","category?"),
     schema("read_knowledge","Read a complete method, examples, counterexample and attribution by card_id.","card_id"),
     schema("read_platform_reference","Read the current verified platform guide and uncertainties.","platform"),
 ]
@@ -58,12 +58,7 @@ class Resources:
     def guide(self):
         if "read_knowledge" not in self.tools:
             return {}
-        with self.kb.lock:
-            groups=Counter(row["category"] for row in self.kb.cards.values() if row["source_type"]!="imported_unverified")
-            examples={row["id"]:row["title_zh"] for row in self.kb.cards.values()
-                      if row.get("when_to_use") and self.kb.routable(row)}
-        return {"categories":dict(groups),"examples":dict(list(examples.items())[:16]),
-                "search":"这里只列部分方法名。可直接按 ID 读卡，或按可迁移的方法检索全库，避免用场景细节当查询。"}
+        return {"scope":"可选的 AI 编程与工程实践方法。仅在需要具体方法时检索，搜索结果不是已读证据。"}
 
     def invoke(self,name,args):
         with self.lock:
@@ -108,11 +103,12 @@ class Resources:
 
     def read(self,name,args):
         if name=="search_knowledge":
-            return self.kb.search(args["query"],args.get("category",""),4 if self.low else 9)
+            hits=self.kb.search(args["query"],args.get("category",""),32)
+            return [hit for hit in hits if self.kb.routable(self.kb.get(hit["card_id"]))][:4 if self.low else 9]
         if name=="read_knowledge":
             card=self.kb.get(args["card_id"])
-            if not card or card["source_type"]=="imported_unverified":
-                raise ValueError("知识 ID 不存在或未经核实")
+            if not card or not self.kb.routable(card):
+                raise ValueError("知识 ID 不存在、未经核实或仅供浏览")
             if card["verbatim_en"] and sha256(card["verbatim_en"].encode()).hexdigest()!=card["sha256"]:
                 raise ValueError("知识原文 SHA-256 不匹配")
             return {**card,"license":"MIT" if card["source_type"]=="primary_pstack" else "二次解读，以来源授权为准"}
@@ -136,7 +132,10 @@ class Resources:
                 content=self.skills.instructions(item)
             if not content or len(content)>64000:
                 raise ValueError("资料为空或超过安全容量，未截断发送")
-            return {"skill_id":key,"path":path,"content":content}
+            result={"skill_id":key,"path":path,"content":content}
+            if name=="read_skill" and item["references"]:
+                result["references"]=item["references"]
+            return result
 
     def confirm_mcp(self,item):
         # Correlate exact arguments. Parallel calls may complete out of order or fail independently.

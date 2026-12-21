@@ -73,5 +73,149 @@
       "bytes": 1267,
       "files": 2
     }
+  },
+  {
+    "name": "xv-performance",
+    "metadata": {
+      "domain": "coding",
+      "platform": "general",
+      "tags": "性能, performance, 延迟, 卡顿",
+      "examples": "点开项目要等半天，滚动时还会停一下",
+      "source": "Xv 原创"
+    },
+    "description": "软件运行慢、资源占用异常、吞吐下降时设计定位与验证步骤。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 626,
+      "files": 1
+    }
+  },
+  {
+    "name": "xv-interface",
+    "metadata": {
+      "domain": "coding",
+      "platform": "general",
+      "tags": "界面, UI, UX, 排版, 视觉层级",
+      "examples": "让这个软件看起来更高级",
+      "source": "Xv 原创"
+    },
+    "description": "产品界面设计、可用性与交互体验，适合改进杂乱或缺乏质感的页面。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 655,
+      "files": 1
+    }
+  },
+  {
+    "name": "xv-engineering",
+    "metadata": {
+      "domain": "coding",
+      "platform": "general",
+      "tags": "编程, 重构, 调试, 代码, debugging",
+      "examples": "重构导出功能，不能改变旧文件格式",
+      "source": "Xv 原创"
+    },
+    "description": "为代码实现、故障排查或重构明确范围、兼容性与验收方法。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 704,
+      "files": 1
+    }
+  },
+  {
+    "name": "xv-writing",
+    "metadata": {
+      "domain": "writing",
+      "platform": "general",
+      "tags": "写作, 文案, 邮件, 润色, copywriting",
+      "examples": "给客户解释延期，诚恳但不替团队乱承诺",
+      "source": "Xv 原创"
+    },
+    "description": "受众敏感的写作、改写和语气调整。短消息仅在语气或措辞需要帮助时使用。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 658,
+      "files": 1
+    }
+  },
+  {
+    "name": "xv-analysis",
+    "metadata": {
+      "domain": "learning",
+      "platform": "general",
+      "tags": "角色分析, 文本解读, 论证",
+      "examples": "芙宁娜为什么会感到孤独",
+      "source": "Xv 原创"
+    },
+    "description": "结合文本证据分析角色动机、叙事关系和主题，适用于文学或影视解读。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 603,
+      "files": 1
+    }
+  },
+  {
+    "name": "xv-anime",
+    "metadata": {
+      "domain": "image",
+      "platform": "general",
+      "tags": "二次元, 日漫, 赛璐璐, anime",
+      "examples": "芙宁娜一个人坐在雨夜窗边，做一张动漫插画",
+      "source": "Xv 原创"
+    },
+    "description": "动画风格插画与角色视觉一致性。适用于二次元角色绘制，可与壁纸布局组合。",
+    "license": "CC0-1.0",
+    "compatibility": "",
+    "allowed-tools": "",
+    "references": [],
+    "scripts": [],
+    "safety": {
+      "risk": "low",
+      "findings": [],
+      "frontmatter_valid": true,
+      "license": "CC0-1.0",
+      "bytes": 646,
+      "files": 1
+    }
   }
 ]

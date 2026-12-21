@@ -65,11 +65,12 @@
               <div class="optimization-checks">
                 <label class="check-row"><input id="auto-match-skills" type="checkbox" checked>自动匹配专业 Skills</label>
                 <label class="check-row"><input id="preserve-intent" type="checkbox" checked>保留原始意图</label>
+                <label class="check-row" title="用本地文本匹配代替模型选取，适合不支持工具调用的服务"><input id="local-first" type="checkbox">快速单轮（本地匹配）</label>
                 <label class="check-row"><input id="low-cost-first" type="checkbox" checked>低消耗优先</label>
                 <label class="check-row" id="flow-strategy-option" hidden><input id="include-strategy" type="checkbox">附带 Flow 生成策略建议</label>
               </div>
               <div class="optimization-preview">
-                <p class="text-muted">基础知识库：土豆姐提示词知识库</p>
+                <label class="check-row" id="methods-option"><input id="allow-methods" type="checkbox">允许按需查阅土豆姐工程方法库</label>
                 <div class="skill-preview"><div id="skill-preview-list" aria-live="polite"></div></div>
                 <p class="text-muted" id="skill-preview-notice" hidden></p>
                 <label class="check-row" id="direct-mode" hidden><input type="checkbox" id="tools-disabled">无工具模式（跳过知识库与 Skills）</label>
