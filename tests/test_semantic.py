@@ -31,6 +31,25 @@ class SearchTests(TestCase):
         self.assertEqual((self.index.folder/"model_int8.onnx").read_bytes(),b"bad")
         self.assertEqual(shortlist(self.store,rows,"测试","generic")[0],rows)
 
+    def test_empty_preview_and_shutdown_never_start_model(self):
+        engine=SemanticIndex(self.root,self.root)
+        with patch("semantic.threading.Thread") as thread:
+            self.assertEqual(engine.search(rows,"  ","generic"),[])
+            self.assertEqual(engine.search([],"example","generic"),[])
+            self.assertEqual(engine.state,"idle")
+            engine.close()
+            engine.refresh(rows)
+            thread.assert_not_called()
+
+    def test_query_error_clears_ready_state(self):
+        engine=SemanticIndex(self.root,self.root)
+        engine.state,engine.snapshot,engine.index="ready",rows,object()
+        engine.encoder=Mock()
+        engine.encoder.encode.side_effect=ValueError()
+        with self.assertLogs(level="WARNING"):
+            self.assertEqual(engine.search(rows,"example","generic"),[])
+        self.assertEqual(engine.state,"failed")
+
     def test_cache_lifecycle(self):
         import numpy as np
         fake=Mock(key="A")
@@ -50,6 +69,7 @@ class SearchTests(TestCase):
     @skipUnless(Path("models/bge-m3/model_int8.onnx").exists(),"Optional real weights")
     def test_real_filter_and_fallback(self):
         engine=SemanticIndex("models/bge-m3",self.root)
+        self.addCleanup(engine.close)
         self.store.semantic=engine
         items=[dict(row,source="fixture",enabled=True,safety={"risk":"low"}) for row in rows]
         engine.refresh(items)

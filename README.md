@@ -1,6 +1,6 @@
-# XvPromptStudio 2.2.0
+# XvPromptStudio 2.2.1
 
-[Windows 发行包](https://github.com/ahhfzlj/XvPromptStudio/releases/tag/v2.2.0) · [BGE-M3 安装、路由与实测](docs/BGE.md)
+[Windows 发行包](https://github.com/ahhfzlj/XvPromptStudio/releases/tag/v2.2.1) · [BGE-M3 安装、路由与实测](docs/BGE.md)
 
 Full 内置 BGE-M3 INT8，Lite 支持手动安装。解压后双击 XvPromptStudio.exe。升级前备份 data。模型只在本地进行检索，最终生成使用你选择的服务。
 
@@ -9,6 +9,8 @@ Full 内置 BGE-M3 INT8，Lite 支持手动安装。解压后双击 XvPromptStud
 ## 智能调度与快速单轮
 
 默认由模型按需发现和组合 Skill，工程方法库单独开启。可勾选快速单轮切换成本地文本匹配。[使用示例、预算和限制](docs/本地单轮优化.md)
+
+[本次更新的请求预算、目录去重与故障排查](docs/周报002落地记录.md)
 
 ## 第一次打开
 
@@ -36,13 +38,15 @@ Full 内置 BGE-M3 INT8，Lite 支持手动安装。解压后双击 XvPromptStud
 
 源码、数据库、WebView2 与 PyInstaller 构建都在本项目。V1 的 entries、notes、settings 和 data/.secrets.bin 可以继续使用。V2 新增 compile_runs 表保存每次优化和修订。
 
-    .\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+    .\.venv\Scripts\python.exe -B scripts/check_offline.py
     node --check .\web\app.js
-    node --test .\tests\ui.test.cjs
-    & .\build\build_exe.ps1 -CandidateId XV-003
-    .\.venv\Scripts\python.exe -B .\tests\smoke_exe.py --bundle .\build\.stage\XV-003\XvPromptStudio --proof-prefix xv003-native
+    node --test --test-concurrency=1 tests/local_route.test.cjs tests/xv008_dispatch_trace.test.cjs tests/xv008a_trace.test.cjs tests/xv007_skills_flow.test.cjs tests/xv008b_feedback.test.cjs
+    & .\build\build_exe.ps1 -CandidateId fix221 -WithModel
+    .\.venv\Scripts\python.exe -B .\tests\smoke_exe.py --bundle .\build\.stage\fix221\XvPromptStudio --proof-prefix fix221
+    .\.venv\Scripts\python.exe -B scripts/package_release.py fix221 2.2.1
+
+- 使用 Python 3.12。完整版构建需要将[独立模型包](https://github.com/ahhfzlj/XvPromptStudio/releases/download/v2.2.0/BGE-M3-INT8.zip)解压至项目根目录。仅构建 Lite 可省略 `-WithModel` 和最后的双版本打包步骤。双版本打包会拒绝含 data 的候选、校验模型并生成校验清单，输出目录须尚未存在。
 
 - 运行 scripts/sync_knowledge_base.py 可同步已核验版本，输出 build/.proof/kb-audit.json 和知识包。
-- 型号与订阅状态已获授权时，可用 scripts/eval_compiler.py 跑合成题目评测。脚本复用输入哈希相同的已完成调用。原始输入、真实响应和 CLI Token 计量保存在 build/.proof。
-- 用 tests/smoke_exe.py --live 会在隔离数据目录使用当前官方 Codex 登录完成优化及续改，产生两次模型请求。
-- 默认构建仅更新 build/.stage 里的候选。确认旧窗口关闭后，build/build_exe.ps1 -CandidateId XV-003 -Publish 将已验收的新包换到原来路径，校验已复制的数据文件并保留整份旧版备份。JSON 备份适合合并传统库项目；迁移完整修订链和同帐户密钥时请复制整个已关闭的 data 文件夹。
+- 回归和桌面验收仅使用本地数据与模拟服务。桌面验收只允许预览和复制元提示词，核对生成记录为零。
+- 默认构建仅更新 build/.stage 里的候选。确认旧窗口关闭后，build/build_exe.ps1 -CandidateId fix221 -Publish 将已验收的新包换到原来路径，校验已复制的数据文件并保留整份旧版备份。JSON 备份适合合并传统库项目；迁移完整修订链和同帐户密钥时请复制整个已关闭的 data 文件夹。

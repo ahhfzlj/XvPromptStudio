@@ -197,6 +197,7 @@
               <option value="ollama">本机 Ollama</option>
             </select></div>
             <label id="cli-field">官方 CLI 路径（留空自动查找）<input id="ai-cli-path" type="text" maxlength="620" autocomplete="off" ></label>
+            <div class="glass-form-field" id="codex-network-field" hidden><label for="codex-network">Codex 网络</label><select id="codex-network"><option value="auto">跟随 Windows 本机 HTTP 代理（无代理时直连）</option><option value="direct">仅直连</option></select></div>
             <label id="endpoint-field" hidden>API 基础地址<input id="ai-endpoint" type="text" maxlength="500" autocomplete="off"></label>
             <div class="glass-form-field" id="model-field"><label for="ai-model">模型名称（Codex 可留空）</label><input id="ai-model" type="text" maxlength="150" autocomplete="off"></div>
             <label id="key-field" hidden>API Key（留空保留当前地址的密钥）<input id="ai-key" type="password" maxlength="8192" autocomplete="new-password"><small id="key-state"></small></label>

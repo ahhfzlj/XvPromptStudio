@@ -52,9 +52,7 @@ test('XV-007 optimize, Skills and Flow through real Edge and local model', {time
     await width(1280);
     await send('Page.navigate',{url:app});
     await until(()=>run(()=>window.xvReady),'Xv ready');
-    const baseline=await fs.readFile(path.join(root,'build','.proof','xv007-baseline','web','index.html'),'utf8');
-    const oldIds=Array.from(baseline.matchAll(/\bid="([^"]+)"/g),row=>row[1]);
-    assert.equal(oldIds.length,73);
+    const oldIds=require('./desktop_ids.json');
     assert.deepEqual(await run(ids=>ids.filter(id=>!document.getElementById(id)),oldIds),[]);
     assert.equal(await run(()=>document.querySelectorAll('#navigation [data-view]').length),4);
 
@@ -77,7 +75,7 @@ test('XV-007 optimize, Skills and Flow through real Edge and local model', {time
       await shot('flow-dropdown');
       await run(()=>Array.from(document.querySelectorAll('#tool-glass-list [role=option]'))
         .find(item=>item.textContent.includes('Google Flow')).click());
-      await waitText('#skill-preview-list','已启用 4 项');
+      await waitText('#skill-preview-list',await require('./edge_harness.cjs').expectedCatalog(run));
       await waitText('#skill-preview-list','按语义自主发现');
       assert.equal(await run(()=>document.querySelector('#flow-strategy-option').hidden),false);
       assert.equal(await run(()=>document.querySelector('#include-strategy').checked),false);

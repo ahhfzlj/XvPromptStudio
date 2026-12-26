@@ -523,7 +523,7 @@ function queueSkillPreview() {
       preview.textContent = data.notice;
       const sem = data.semantic;
       if (sem?.state) {
-        const labels = {ready:'BGE-M3 · 本地语义检索',missing:'未安装模型包 · 使用基础调度',
+        const labels = {idle:'已安装 BGE-M3 · 输入需求后加载',ready:'BGE-M3 · 本地语义检索',missing:'未安装模型包 · 使用基础调度',
           failed:'模型校验或加载失败 · 已回退至基础调度',building:'正在建立本地语义索引，当前使用基础调度'};
         const names = sem.candidates.slice(0,3).map(row=>row.name);
         notice.textContent = (labels[sem.state] || '准备语义模型') +
@@ -867,7 +867,7 @@ const traceStageLabels = {
   agent:'Agent 优化',semantic_routing:'语义调度',optimization:'专业优化',resource_refinement:'补读后优化'
 };
 const traceTokenLabels = {
-  system:'系统指令',task_input:'任务输入',knowledge:'土豆姐知识库',skill_catalog:'Skill 目录',
+  system:'系统指令',task_input:'任务输入',tool_schema:'工具定义',knowledge:'土豆姐知识库',skill_catalog:'Skill 目录',
   skill_bodies:'Skill 正文',skill_references:'参考文档',platform_reference:'平台参考',history:'续改历史',aesthetic_preferences:'审美偏好'
 };
 const diagnosisLabels = {missing_info:'缺失信息',logic_conflicts:'逻辑冲突',vague_parts:'模糊表达',failure_risks:'失败风险'};
@@ -893,7 +893,7 @@ function dispatchTrace(skills) {
     skills.declared ? null : el('p',{},'旧版预选 '+names(skills.preselected)),
     el('p',{},el('strong',{},'模型可发现 '),names(skills.discoverable)),
     el('h4',{},'实际激活与排除'),
-    list(skills.selected,item=>item.name+' · '+(item.stage==='agent'?'工具调用':item.stage==='optimization_followup'?'优化阶段追加':'语义调度')+
+    list(skills.activated ?? skills.selected,item=>item.name+' · '+(item.stage==='agent'?'工具调用':item.stage==='optimization_followup'?'优化阶段追加':'语义调度')+
       (item.reason?' · '+item.reason:''),'本次无 Skill 激活。'),
     skills.excluded.length ? el('details',{},el('summary',{},'未选中与排除说明'),
       listItems(skills.excluded.map(item=>item.name+' · '+item.reason))) : null,
@@ -903,6 +903,12 @@ function dispatchTrace(skills) {
     el('p',{},el('strong',{},'参考文件')),
     list(skills.loaded_references,read,'本次无参考读取。')
   ];
+}
+
+function cacheRate(usage) {
+  const {input_tokens:total,cache_hit_tokens:hit,cache_miss_tokens:miss}=usage;
+  if (![total,hit,miss].every(Number.isSafeInteger) || total<=0 || hit<0 || miss<0 || hit+miss!==total) return '';
+  return ' · 缓存命中率 '+(100*hit/total).toFixed(1)+'%';
 }
 
 function optimizationTrace(result) {
@@ -949,9 +955,14 @@ function optimizationTrace(result) {
       listItems(trace.aesthetic_preferences.items.map(item=>item.title+' · '+item.description))) : null,
     trace.visual_input ? el('p',{},'已选图片 '+trace.visual_input.count+' 张，发送至模型 '+trace.visual_input.sent_count+' 张') : null,
     el('details',{},el('summary',{},'调用链与 Token'),
+      trace.text_budget ? el('div',{},
+        el('p',{},'应用文本估算 · 首轮 '+tokenValue(trace.text_budget.initial)+' · 含工具资料 '+
+          tokenValue(trace.text_budget.used)+' / '+tokenValue(trace.text_budget.limit)+' tokens。未计图片和服务封装，计费请看服务返回用量。'),
+        listItems(trace.text_budget.notes)) : null,
       el('p',{},'目录提供 '+skills.available_count+' 项专业 Skill。'),
       listItems(trace.calls.map(call=>(traceStageLabels[call.stage] || call.stage)+' · '+call.elapsed_ms+' ms · 输入 '+
-        tokenValue(call.input_tokens)+' · 输出 '+tokenValue(call.output_tokens)+' · 缓存 '+tokenValue(call.cache_hit_tokens)+' · '+(call.estimate ? '估算 '+call.estimate.amount.toFixed(5)+' '+call.estimate.currency : '无费用数据'))),
+        tokenValue(call.input_tokens)+' · 输出 '+tokenValue(call.output_tokens)+' · 缓存命中 '+tokenValue(call.cache_hit_tokens)+
+        ' · 未命中 '+tokenValue(call.cache_miss_tokens)+cacheRate(call)+' · '+(call.estimate ? '估算 '+call.estimate.amount.toFixed(5)+' '+call.estimate.currency : '无费用数据'))),
       el('p',{},'上下文分项估算 Token（按阶段合计）'),listItems(costs)),
     listItems(result.conflict_notes || []));
 }
@@ -1266,7 +1277,7 @@ function renderOutput() {
           .format(metrics.estimate.amount)+' 估算（以官网实时计费和时段为准）'
         : '费用未知');
     }
-    $('#model-usage').textContent=fields.filter(Boolean).join(' · ');
+    $('#model-usage').textContent=fields.filter(Boolean).join(' · ')+cacheRate(usage);
   }
   $('#resource-summary')?.remove();
   if (result.trace?.skills_trace) {
@@ -1350,6 +1361,7 @@ function kbDetail(entry, personal, catalogs, license) {
         $('#requirement').value=entry.example_text;
         state.result=null;
         show('generator');
+        queueSkillPreview();
       }, 'primary') : null));
   return details;
 }
@@ -1546,7 +1558,7 @@ const effortsZh={minimal:'极低',none:'关闭',low:'低',medium:'中',high:'高
 let modelChoices=[];
 let formProvider='';
 let settingsEdits=0, settingsLoad=0;
-const profileInputs={endpoint:'#ai-endpoint',model:'#ai-model',cli_path:'#ai-cli-path',effort:'#ai-effort',
+const profileInputs={endpoint:'#ai-endpoint',model:'#ai-model',cli_path:'#ai-cli-path',effort:'#ai-effort',codex_network:'#codex-network',
   thinking:'#ai-thinking',currency:'#ai-currency',input_price:'#ai-input-price',cache_price:'#ai-cache-price',output_price:'#ai-output-price'};
 const drafts={};
 
@@ -1563,6 +1575,7 @@ function providerFields(config) {
   const provider=$('#ai-provider').value;
   const cli=cliProviders.includes(provider);
   $('#cli-field').hidden=!cli;
+  $('#codex-network-field').hidden=provider!=='codex';
   $('#detect-cli').hidden=!cli;
   $('#antigravity-login').hidden=provider!=='antigravity';
   $('#endpoint-field').hidden=!['openai','ollama'].includes(provider);
@@ -1592,7 +1605,7 @@ function showProfile(config, provider) {
   $('#ai-models').replaceChildren();
   const profile=drafts[provider] || config.profiles?.[provider] || {};
   for (const [key,id] of Object.entries(profileInputs)) {
-    if (key!=='effort') $(id).value=profile[key] ?? ({thinking:'default',currency:'CNY'}[key] || '');
+    if (key!=='effort') $(id).value=profile[key] ?? ({thinking:'default',currency:'CNY',codex_network:'auto'}[key] || '');
   }
   configureEffort(provider,profile.effort);
   $('#ai-key').value='';

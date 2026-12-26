@@ -53,7 +53,7 @@ def documents(row):
     return [main]+([row["name"]+" "+tags] if tags else [])+[x.strip() for x in examples if x.strip()]
 
 
-def build_index(encoder, path, items):
+def build_index(encoder, path, items, stopped=None):
     import numpy as np
     vectors, offsets, terms = [], [], []
     with closing(sqlite3.connect(path)) as db, db:
@@ -64,6 +64,8 @@ def build_index(encoder, path, items):
             terms.append(grams(norm(" ".join(docs))))
             offsets.append(len(vectors))
             for doc in docs:
+                if stopped is not None and stopped.is_set():
+                    raise InterruptedError("Index closed")
                 key=sha256((encoder.key+"\0"+doc).encode()).hexdigest()
                 db.execute("INSERT OR IGNORE INTO live VALUES (?)",(key,))
                 cached=db.execute("SELECT vec FROM embeddings WHERE key=?",(key,)).fetchone()
@@ -95,7 +97,9 @@ class SemanticIndex:
     def __init__(self, folder, directory):
         self.folder=Path(folder)
         self.path=Path(directory)/"semantic-index.sqlite3"
-        self.state="loading" if self.folder.is_dir() else "missing"
+        self.state="idle" if self.folder.is_dir() else "missing"
+        self.stopped=threading.Event()
+        self.worker=None
         self.lock=threading.Lock()
         self.busy=threading.Lock()
         self.snapshot=None
@@ -104,7 +108,7 @@ class SemanticIndex:
 
     def install(self, items):
         with self.lock:
-            if self.state not in ("missing","failed"):
+            if self.stopped.is_set() or self.state not in ("missing","failed"):
                 return
             self.state="downloading"
             self.progress=0
@@ -124,6 +128,8 @@ class SemanticIndex:
                     h=sha256()
                     with urlopen(base+name,timeout=90) as response, dest.open("wb") as out:
                         while chunk:=response.read(512*1024):
+                            if self.stopped.is_set():
+                                return
                             if out.tell()+len(chunk)>size:
                                 raise ValueError("Unexpected model size")
                             out.write(chunk)
@@ -138,50 +144,65 @@ class SemanticIndex:
             with self.lock:
                 self.encoder=None
                 self.pending=None
-                self.state="loading"
+                self.state="idle"
             self.refresh(items)
         except Exception as exc:
             logging.warning("Model install failed: %s",type(exc).__name__)
             self.state="failed"
 
     def refresh(self, items):
-        if self.state in ("missing","failed","downloading"):
-            return
         with self.lock:
+            if self.stopped.is_set() or self.state in ("missing","failed","downloading"):
+                return
             if self.pending==items or (self.snapshot==items and self.state=="ready"):
                 return
             self.pending=items
             if self.state!="building":
                 self.state="building"
-                threading.Thread(target=self._worker,daemon=True).start()
+                self.worker=threading.Thread(target=self._worker,daemon=True)
+                self.worker.start()
+
+    def close(self):
+        with self.lock:
+            self.stopped.set()
+            worker=self.worker
+        if worker:
+            worker.join()
 
     def _worker(self):
         try:
             if self.encoder is None:
                 self.encoder=Encoder(self.folder)
-            while True:
+            while not self.stopped.is_set():
                 with self.lock:
                     rows=self.pending
-                index=build_index(self.encoder,self.path,rows)
+                index=build_index(self.encoder,self.path,rows,self.stopped)
                 with self.lock:
                     if rows is self.pending:
                         self.snapshot,self.index=rows,index
                         self.state="ready"
                         return
         except Exception as exc:
+            if self.stopped.is_set():
+                return
             logging.warning("Semantic index unavailable: %s",type(exc).__name__)
             self.state="failed"
 
     def search(self, items, raw, target):
+        if not items or not raw.strip() or self.stopped.is_set():
+            return []
         self.refresh(items)
         with self.lock:
-            if self.state!="ready" or items!=self.snapshot or not items or not raw.strip():
+            if self.state!="ready" or items!=self.snapshot:
                 return []
-            index=self.index
+            index,encoder=self.index,self.encoder
         try:
             with self.busy:
-                return rank(index,self.encoder.encode(raw),raw,items,target)
+                return rank(index,encoder.encode(raw),raw,items,target)
         except Exception as exc:
+            with self.lock:
+                if self.state=="ready" and self.index is index:
+                    self.state="failed"
             logging.warning("Semantic query failed: %s",type(exc).__name__)
             return []
 
@@ -212,5 +233,7 @@ def augment(plan, report, items, target, domain):
     if meta.get("platform","general") not in ("general","",target):
         return plan
     if domain!="auto" and meta.get("domain","general") not in ("general",domain):
+        return plan
+    if domain=="auto" and plan["domain"]!="general" and meta.get("domain") in ("image","coding","writing","learning") and meta["domain"]!=plan["domain"]:
         return plan
     return dict(plan,selected=[dict(first,reason="BGE-M3")],notice=first["name"]+"（BGE-M3）")

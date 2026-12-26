@@ -1,4 +1,4 @@
-﻿param([switch]$Publish,[ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,39}$')][string]$CandidateId)
+﻿param([switch]$Publish,[switch]$WithModel,[ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]{0,39}$')][string]$CandidateId)
 $ErrorActionPreference = 'Stop'
 $project = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $python = Join-Path $project '.venv\Scripts\python.exe'
@@ -29,10 +29,14 @@ if ($Publish) {
         if (Test-Path -LiteralPath $path) { Test-WithinProject (Resolve-Path -LiteralPath $path).Path }
     }
     $data = Join-Path $target 'data'
+    $destination = Join-Path $staged 'data'
+    if (Test-Path -LiteralPath $destination) { throw 'Candidate must not contain test user data.' }
+    if ((Test-Path -LiteralPath (Join-Path $target 'models/bge-m3/model_int8.onnx')) -and
+        !(Test-Path -LiteralPath (Join-Path $staged 'models/bge-m3/model_int8.onnx'))) {
+        throw 'Refusing to replace a model installation with a Lite build.'
+    }
     if (Test-Path -LiteralPath $data -PathType Container) {
-        $destination = Join-Path $staged 'data'
-        if (Test-Path -LiteralPath $destination) { throw 'Candidate must not contain test user data.' }
-        Copy-Item -LiteralPath $data -Destination $destination -Recurse
+        Copy-Item -LiteralPath $data -Destination $destination -Recurse -Force
         foreach ($file in Get-ChildItem -LiteralPath $data -File -Force -Recurse) {
             $relative = $file.FullName.Substring($data.Length+1)
             $cloned=Join-Path $destination $relative
@@ -83,6 +87,14 @@ try {
     Copy-Item -LiteralPath (Join-Path $project '使用说明.txt') -Destination $staged
     Copy-Item -LiteralPath (Join-Path $project 'docs/本地单轮优化.md') -Destination (Join-Path $staged '智能调度说明.txt')
     Copy-Item -LiteralPath (Join-Path $project 'assets\PSTACK-LICENSE.txt') -Destination $staged
+    Copy-Item -LiteralPath (Join-Path $project 'docs/周报002落地记录.md') -Destination $staged
+    if ($WithModel) {
+        $model = Join-Path $staged 'models/bge-m3'
+        [IO.Directory]::CreateDirectory($model) | Out-Null
+        foreach ($file in @('models/bge-m3/model_int8.onnx','models/bge-m3/tokenizer.json','assets/BGE-LICENSE.txt')) {
+            Copy-Item -LiteralPath (Join-Path $project $file) -Destination $model
+        }
+    }
     Get-Item -LiteralPath (Join-Path $staged 'XvPromptStudio.exe') | Select-Object FullName,Length
 } finally {
     Pop-Location

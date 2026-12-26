@@ -108,5 +108,6 @@ class DispatchTests(TestCase):
         read.assert_not_called()
         trace=result["trace"]["skills_trace"]
         self.assertEqual(trace["selected"][0]["id"],"specialist")
+        self.assertEqual(trace["activated"],[])
         self.assertIn("变更",trace["loaded_instructions"][0]["status"])
         self.assertFalse(trace["loaded_instructions"][0]["complete"])

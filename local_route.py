@@ -41,14 +41,29 @@ def profile(label, description):
 def route(raw, target, domain, items):
     value = norm(raw)
     hits = concepts(value)
+    # Classify the requested deliverable before matching subjects like wallpaper or anime.
+    writing=re.search(r"(?<!编)(?<!撰)(写|撰写|改写|起草).{0,32}(介绍|小传|简介|文案|文章|邮件|稿子|故事|教程)",value)
+    development=re.search(r"(开发|编写|实现|做|搭建|重构).{0,50}(软件|程序|系统|工具|应用|网站|app|插件|管理器)",value)
+    if writing and (not development or writing.start()<development.start()):
+        hits=["写作"]
+    elif development:
+        hits=["编程"]+[h for h in hits if PROFILES[h][0]=="coding" and h!="编程"]
+    elif re.search(r"这张图|改图|修图|图中|照片里",value):
+        hits=hits+["绘画"]
     if re.search("不要画|不用画|不需要生图|只分析|只解释|只写文案", value):
         hits = [h for h in hits if PROFILES[h][0] != "image"]
     automatic = domain == "auto"
     if automatic:
-        if re.search("只分析|只解释",value):
+        if hits[:1]==["编程"] and re.search("软件|系统|应用|工具|程序",value):
+            domain = "coding"
+        elif hits==["写作"]:
+            domain = "writing"
+        elif re.search("只分析|只解释",value):
             domain = "learning"
         elif re.search("只写文案",value):
             domain = "writing"
+        elif ("性能" in hits or "调试" in hits) and re.search("软件|程序|应用|网站|系统|代码",value):
+            domain = "coding"
         elif re.search("分析|解读|解释",value) and not re.search("画一|画个|生成一张",value):
             domain = "learning"
         elif target == "google_flow":
@@ -87,7 +102,7 @@ def route(raw, target, domain, items):
         matched = [tag.strip() for tag in re.split("[,，;；|]",norm(meta.get("tags",""))[:1000])
                    if len(tag.strip())>=3 and tag.strip() in value and not tag.strip().isdigit()]
         if matched and score<.68:
-            score,reason = .68,"标签相符"
+            score,reason = (.82 if focus=="绘画" and specialty=="image" else .68),"标签相符"
         if focus and focus not in tags and score<.8:
             secondary=next((h for h in hits if h in tags and h!="理解" and PROFILES[h][0]==domain),None)
             if secondary:

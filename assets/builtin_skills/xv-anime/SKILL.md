@@ -5,7 +5,7 @@ license: CC0-1.0
 metadata:
   domain: image
   platform: general
-  tags: 二次元, 日漫, 赛璐璐, anime
+  tags: 二次元, 日漫, 赛璐璐, anime, 芙宁娜
   examples: 芙宁娜一个人坐在雨夜窗边，做一张动漫插画
   source: Xv 原创
 ---

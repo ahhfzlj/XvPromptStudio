@@ -160,6 +160,14 @@ class ApiTests(unittest.TestCase):
         with self.request(route, data) as response:
             return json.load(response)
 
+    def test_offline_desktop_validation_denies_model_routes(self):
+        self.srv.offline_check=True
+        for route in ("model/test","model/detect","model/list","compile","compile/stream","skills/install-model"):
+            with self.subTest(route=route), self.assertRaises(HTTPError) as caught:
+                self.request("/api/"+route,{})
+            self.assertEqual(caught.exception.code,403)
+        self.assertIn("测试",self.value("/api/bridge",{"requirement":"测试","target":"generic"})["text"])
+
     def test_bootstrap_and_host_token_origin_guards(self):
         with self.request(self.srv.app_route, token=False) as response:
             self.assertIn(self.srv.token.encode(), response.read())

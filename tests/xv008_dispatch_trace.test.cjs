@@ -52,9 +52,7 @@ test('XV-008-Dispatch shows seven factual Skill stages in Edge', {timeout:45000}
     await width(1280);
     await send('Page.navigate',{url:url});
     await until(()=>run(()=>window.xvReady),'Xv ready');
-    const old=await fs.readFile(path.join(root,'build','.proof','xv007-baseline','web','index.html'),'utf8');
-    const ids=Array.from(old.matchAll(/\bid="([^"]+)"/g),row=>row[1]);
-    assert.equal(ids.length,73);
+    const ids=require('./desktop_ids.json');
     assert.deepEqual(await run(keys=>keys.filter(id=>!document.getElementById(id)),ids),[]);
     assert.equal(await run(()=>document.querySelectorAll('#navigation [data-view]').length),4);
     await run(async()=>{
@@ -69,12 +67,12 @@ test('XV-008-Dispatch shows seven factual Skill stages in Edge', {timeout:45000}
       target.value='google_flow';
       target.dispatchEvent(new Event('change',{bubbles:true}));
     });
-    await waitForText('.skill-preview','已启用');
-    await waitForText('#skill-preview-list','已启用 4 项');
+    await waitForText('#skill-preview-list',await require('./edge_harness.cjs').expectedCatalog(run));
     await waitForText('#skill-preview-list','按语义自主发现');
     assert.equal(await run(()=>document.querySelectorAll('#skill-preview-list .tag').length),0);
     await capture('enabled-skills');
     await click('#include-strategy');
+    await click('#allow-methods');
     await click('#generate');
     await waitForText('#generation-state','已优化并保存');
     assert.equal(await run(()=>document.querySelector('#learning-details').open),false);

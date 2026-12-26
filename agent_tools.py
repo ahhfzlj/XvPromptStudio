@@ -52,6 +52,7 @@ class Resources:
         self.platform_data=None
         self.lock=threading.Lock()
         self.chars=0
+        self.remaining_tokens=None
         self.rounds=[]
         self.rejections=[]
 
@@ -81,8 +82,13 @@ class Resources:
                 encoded=compact(value)
                 if self.chars+len(encoded)>150000:
                     raise ValueError("本次上下文容量已满，整项未发送")
+                cost=estimated_tokens(encoded)
+                if self.remaining_tokens is not None:
+                    if cost>self.remaining_tokens:
+                        raise ValueError("工具资料超出文本预算，整项跳过")
+                    self.remaining_tokens-=cost
                 self.chars+=len(encoded)
-                event.update(status="read",chars=len(encoded),estimated_tokens=estimated_tokens(encoded),
+                event.update(status="read",chars=len(encoded),estimated_tokens=cost,
                              sha256=sha256(encoded.encode()).hexdigest())
                 if name=="search_knowledge":
                     event["matches"]=[row["card_id"] for row in value]

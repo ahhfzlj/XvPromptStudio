@@ -128,6 +128,11 @@ def clean_config(payload):
     if effort:
         config["effort"] = effort
     if provider in CLI:
+        if provider=="codex":
+            network=payload.get("codex_network","auto")
+            if network not in ("auto","direct"):
+                raise ValueError("请选择有效的 Codex 网络设置。")
+            config["codex_network"]=network
         path = text(payload.get("cli_path"),620)
         if path:
             cli_executable(path,provider)
@@ -192,14 +197,27 @@ def isolated_cli_environment(provider):
     return {key:value for key,value in os.environ.items() if not key.upper().startswith(prefixes)}
 
 
-def metadata(executable, provider, *args, include_stderr=False):
+def codex_environment(config):
+    """Honor only an enabled, local Windows HTTP proxy. Never pass credentials."""
+    env=isolated_cli_environment("codex")
+    if os.name!="nt" or config.get("codex_network")=="direct":
+        return env
+    from urllib.request import getproxies_registry
+    proxy=getproxies_registry().get("https","")
+    match=re.fullmatch(r"http://(127\.0\.0\.1|localhost|\[::1\]):([0-9]{1,5})/?",proxy,re.I)
+    if match and 0<int(match[2])<=65535:
+        env.update(HTTPS_PROXY=proxy,HTTP_PROXY=proxy,NO_PROXY="localhost,127.0.0.1,::1,[::1]")
+    return env
+
+
+def metadata(executable, provider, *args, include_stderr=False, config=None):
     with tempfile.TemporaryDirectory(prefix="xv-cli-check-") as directory:
         try:
             result = subprocess.run([str(executable),*args],cwd=directory,shell=False,
                                     stdin=subprocess.DEVNULL,capture_output=True,encoding="utf-8",errors="replace",
-                                    timeout=20,env=isolated_cli_environment(provider),creationflags=WINDOW_FLAGS)
+                                    timeout=20,env=codex_environment(config or {}) if provider=="codex" else isolated_cli_environment(provider),creationflags=WINDOW_FLAGS)
         except subprocess.TimeoutExpired:
-            raise ProviderError(code="timeout") from None
+            raise ProviderError("CLI 状态检查超过 20 秒。请检查登录与网络设置。",code="timeout") from None
         except OSError:
             raise ProviderError(code="network") from None
     if result.returncode:
@@ -209,7 +227,7 @@ def metadata(executable, provider, *args, include_stderr=False):
 
 def codex_login(config):
     executable = cli_executable(config.get("cli_path",""))
-    status = metadata(executable,"codex","login","status",include_stderr=True)
+    status = metadata(executable,"codex","login","status",include_stderr=True,config=config)
     if "logged in using chatgpt" not in status.casefold():
         raise ProviderError(code="login")
     return executable
@@ -272,7 +290,8 @@ class CliAdapter:
     def test_connection(self):
         if self.name=="codex":
             path = codex_login(self.config)
-            return {"provider":self.name,"path":str(path),"status":"已确认本机 ChatGPT 登录。"}
+            network="Windows 本机代理" if "HTTPS_PROXY" in codex_environment(self.config) else "直连"
+            return {"provider":self.name,"path":str(path),"status":f"已确认本机 ChatGPT 登录。网络模式为{network}，未测试在线生成。"}
         path = self.path()
         data = decode_object(metadata(path,self.name,"usage","--json"))
         if str(data.get("status","")).upper()!="SUCCESS":
@@ -289,7 +308,7 @@ class CliAdapter:
             rows = (line.partition("\t")[::2] for line in stdout.splitlines() if "\t" in line)
             return [{"id":slug,"label":label[:150]} for slug,label in rows
                     if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,149}",slug)]
-        catalog = decode_object(metadata(path,self.name,"debug","models"))
+        catalog = decode_object(metadata(path,self.name,"debug","models",config=self.config))
         return [{"id":row["slug"],"label":row.get("display_name") or row["slug"]}
                 for row in catalog.get("models",[]) if isinstance(row,dict) and isinstance(row.get("slug"),str)]
 
@@ -312,7 +331,8 @@ class CliAdapter:
         args = [str(path)]
         completed = None
         output, usage, actual_model = "", {}, ""
-        env = isolated_cli_environment(self.name)
+        env = codex_environment(self.config) if self.name=="codex" else isolated_cli_environment(self.name)
+        phase="等待会话启动"
         with ExitStack() as stack:
             directory = stack.enter_context(tempfile.TemporaryDirectory(prefix="xv-model-"))
             root = Path(directory)
@@ -348,11 +368,17 @@ class CliAdapter:
                                       ensure_ascii=False)+"\n").encode("utf-8")
 
             def consume(frame, emit):
-                nonlocal output, usage, completed, actual_model
+                nonlocal output, usage, completed, actual_model, phase
                 if self.name=="codex":
                     kind = frame.get("type","")
                     item = frame.get("item") or {}
                     tool = item.get("type")
+                    if kind in ("thread.started","turn.started"):
+                        phase="等待模型首个响应"
+                    elif tool=="mcp_tool_call":
+                        phase="工具调用后等待结果" if kind=="item.completed" else "读取工具资料"
+                    elif tool in ("reasoning","agent_message"):
+                        phase="生成回复"
                     if tool=="mcp_tool_call" and (not resources or item.get("server")!="xv"
                             or item.get("tool") not in resources.tools):
                         raise ProviderError(code="unsafe")
@@ -396,7 +422,13 @@ class CliAdapter:
                         "thinking_tokens":"thinking_tokens","cache_read_tokens":"cache_hit_tokens","total_tokens":"total_tokens"})
                     completed = True
 
-            cli_lines(args,payload,cwd,env,cancel,on_event,consume,**({"timeout":180} if resources else {}))
+            try:
+                cli_lines(args,payload,cwd,env,cancel,on_event,consume,**({"timeout":180} if resources else {}))
+            except ProviderError as exc:
+                if self.name!="codex" or exc.code!="timeout":
+                    raise
+                mode="本机代理" if "HTTPS_PROXY" in env else "直连"
+                raise ProviderError(f"Codex 响应超时（{phase}，{mode}，本地上限 {180 if resources else 110} 秒）。请检查网络，或切换快速单轮重试。",code="timeout") from None
             if resources and completed:
                 resources.deliver(require_confirmation=True)
         if not completed:

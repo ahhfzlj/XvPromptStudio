@@ -246,7 +246,7 @@ class Store:
 
     @staticmethod
     def read_profiles(conn):
-        keys = {"cli_path","endpoint","model","effort","thinking","currency","input_price","cache_price","output_price"}
+        keys = {"cli_path","codex_network","endpoint","model","effort","thinking","currency","input_price","cache_price","output_price"}
         row = conn.execute("SELECT value FROM settings WHERE key='ai'").fetchone()
         value = json.loads(row["value"]) if row else {}
         active = value.get("active_provider",value.get("provider","codex"))

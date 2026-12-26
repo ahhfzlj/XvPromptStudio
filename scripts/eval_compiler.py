@@ -217,6 +217,8 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--workers",type=int,default=3,choices=(1,2,3,4))
     parser.add_argument("--model",default="")
+    parser.add_argument("--allow-paid-live-evaluation", action="store_true", required=True,
+                        help="Explicitly authorize real calls using the locally signed-in CLI")
     args=parser.parse_args()
     config={"provider":"codex","model":args.model}
     cli=codex_login(config)

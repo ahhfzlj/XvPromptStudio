@@ -86,4 +86,14 @@ async function stopProcess(proc) {
   await stopped;
 }
 
-module.exports = {root, edge, once, pause, until, connect, launchEdge, stopProcess};
+async function expectedCatalog(run) {
+  const count = await run(async () => {
+    const token = document.querySelector('meta[name=xv-token]').content;
+    const res = await fetch('/api/skills', {headers: {'X-Xv-Token': token}});
+    return (await res.json()).skills.filter(skill => skill.enabled).length;
+  });
+  if (!count) throw new Error('Missing fixture skills');
+  return 'Agent 可从 ' + count + ' 项 Skill';
+}
+
+module.exports = {expectedCatalog, root, edge, once, pause, until, connect, launchEdge, stopProcess};

@@ -51,7 +51,7 @@ def notify(message):
         print(message, file=sys.stderr)
 
 
-def smoke_result(browser, result_file, started, model=False, initial_only=False):
+def smoke_result(browser, result_file, started):
     deadline = time.monotonic() + 12
     result = {"passed":False, "renderer":"edgechromium"}
     result_path = Path(result_file)
@@ -73,30 +73,13 @@ def smoke_result(browser, result_file, started, model=False, initial_only=False)
             result.update(json.loads(value))
             result["elapsed_ms"] = round((time.monotonic()-started)*1000)
             browser.run_js("document.querySelector('#example').click(); true")
-            if model:
-                browser.run_js("document.querySelector('#generate').click(); true")
-                generated = wait_for("document.querySelector('#compiled-prompt').textContent", 118)
-                result["compiled"] = generated
-                if generated:
-                    result["input"] = browser.run_js("document.querySelector('#requirement').value")
-                    receipt = browser.run_js("JSON.stringify({metrics:state.result.provider_usage, ids:state.result.selected_kb_ids,"
-                                             "rejected_ids:state.result.rejected_ids,model_ms:state.result.model_ms})")
-                    result["initial"] = json.loads(receipt)
-                if generated and not initial_only:
-                    browser.run_js("document.querySelector('#refine-input').value='精简到两三句话，保留刷新后不丢数据的验证'; "
-                                   "document.querySelector('#refine-submit').click(); true")
-                    expected = json.dumps(generated,ensure_ascii=False)
-                    result["refined"] = wait_for("(() => { const x=document.querySelector('#compiled-prompt').textContent; "
-                                                 f"return x!=={expected} ? x : ''; }})()", 118)
-                result["example_generated"] = bool(generated if initial_only else result.get("refined"))
-            else:
-                browser.run_js(
-                    "fetch('/api/bridge',{method:'POST',headers:{'Content-Type':'application/json','X-Xv-Token':"
-                    "document.querySelector('meta[name=xv-token]').content},"
-                    "body:JSON.stringify({requirement:document.querySelector('#requirement').value,target:'generic'})})"
-                    ".then(r=>r.json()).then(data=>{window.xvSmokeBridge=data.text}); true")
-                result["example_generated"] = bool(wait_for(
-                    "window.xvSmokeBridge && window.xvSmokeBridge.includes('刷新别丢')", 6))
+            browser.run_js(
+                "fetch('/api/bridge',{method:'POST',headers:{'Content-Type':'application/json','X-Xv-Token':"
+                "document.querySelector('meta[name=xv-token]').content},"
+                "body:JSON.stringify({requirement:document.querySelector('#requirement').value,target:'generic'})})"
+                ".then(r=>r.json()).then(data=>{window.xvSmokeBridge=data.text}); true")
+            result["example_generated"] = bool(wait_for(
+                "window.xvSmokeBridge && window.xvSmokeBridge.includes('刷新别丢')", 6))
             result["passed"] = result["ready"] and result["hasRefine"] and result["example_generated"]
         result["status"] = browser.run_js("document.querySelector('#generation-state')?.textContent || ''")
         result.setdefault("elapsed_ms",round((time.monotonic()-started)*1000))
@@ -105,7 +88,7 @@ def smoke_result(browser, result_file, started, model=False, initial_only=False)
         browser.destroy()
 
 
-def start_desktop(server, smoke, started, model=False, initial_only=False):
+def start_desktop(server, smoke, started):
     import webview
 
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = " ".join(
@@ -117,7 +100,7 @@ def start_desktop(server, smoke, started, model=False, initial_only=False):
     window = webview.create_window(TITLE, server.url, width=1280, height=850,
                                    min_size=(850, 620), text_select=True)
     if smoke:
-        window.events.loaded += lambda: smoke_result(window, smoke, started, model, initial_only)
+        window.events.loaded += lambda: smoke_result(window, smoke, started)
     def finish_requests():
         with server.operations_lock:
             for operation in server.operations.values():
@@ -164,8 +147,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check-embedding", action="store_true")
     parser.add_argument("--smoke-file")
-    parser.add_argument("--smoke-model", action="store_true")
-    parser.add_argument("--smoke-initial-only", action="store_true")
     if not getattr(sys, "frozen", False):
         parser.add_argument("--serve", action="store_true")
         parser.add_argument("--data-dir")
@@ -192,15 +173,14 @@ def main():
             if not acquired:
                 notify("Xv 已经打开，请回到现有窗口。")
                 return 2
-            if args.smoke_model and (not args.smoke_file or directory.exists()):
-                raise ValueError('Live validation requires a fresh isolated test installation')
+            if args.smoke_file and directory.exists():
+                raise ValueError('Offline validation requires a fresh isolated test installation')
             with XvServer(resource_root(), directory) as server:
-                if args.smoke_model:
-                    server.store.set_settings({'enabled':True,'provider':'codex'})
+                server.offline_check=bool(args.smoke_file)
                 server.start()
                 try:
                     try:
-                        start_desktop(server, args.smoke_file, started, args.smoke_model, args.smoke_initial_only)
+                        start_desktop(server, args.smoke_file, started)
                     except Exception as exc:
                         if args.smoke_file:
                             raise

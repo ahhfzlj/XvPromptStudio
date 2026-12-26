@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ai_providers import (CLI, KEYS, PROVIDERS, CliAdapter, ProviderError, Secrets, adapter,
                           clean_config, deepen, generate, key_identity, connect_provider, antigravity_login)
-from compiler import TARGETS, bridge, compile_request, normalize_target
+from compiler import TARGETS, bridge, checked_input, compile_request, normalize_target
 from retriever import Knowledge, VALID_ID
 from db import Store
 from optimizer_context import DOMAINS, FlowReference, options as optimization_options, preview as preview_skills
@@ -29,6 +29,7 @@ CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'se
 
 class XvServer(ThreadingHTTPServer):
     daemon_threads = True
+    offline_check = False
 
     def __init__(self, resources, directory):
         directory = Path(directory)
@@ -43,7 +44,6 @@ class XvServer(ThreadingHTTPServer):
         self.skills = SkillsStore(resources,directory)
         from semantic import SemanticIndex
         self.skills.semantic=SemanticIndex(Path(directory).parent/"models"/"bge-m3",directory)
-        self.skills.semantic.refresh([item for item in self.skills.list() if item["enabled"]])
         self.flow = FlowReference(resources,directory)
         self.preferences = Preferences(directory)
         self.operations = {}
@@ -65,6 +65,7 @@ class XvServer(ThreadingHTTPServer):
         return thread
 
     def server_close(self):
+        self.skills.semantic.close()
         for resource in (self.store, self.skills, self.preferences):
             resource.close()
         try:
@@ -163,6 +164,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if not self.authorized():
                 self.json(403, {"error": "会话已过期，请重新打开应用。"})
+                return
+            if self.server.offline_check and method=="POST" and route not in (
+                    "/api/bridge","/api/skills/preview","/api/heartbeat"):
+                self.json(403, {"error":"离线验收已禁止此操作。"})
                 return
             if method=="POST" and route=="/api/compile/stream":
                 self.stream_compile(self.payload())
@@ -303,11 +308,11 @@ class Handler(BaseHTTPRequestHandler):
             previous=srv.store.compile_run(parent_id) if parent_id else None
             if parent_id and not previous:
                 raise ValueError("找不到要续改的优化版本。")
-            raw=previous["requirement"] if previous else text(data.get("requirement"),6500)
+            raw=previous["requirement"] if previous else checked_input(data.get("requirement"),6500)
             target=normalize_target(previous["target"] if previous else data.get("target","generic"))
             if target is None:
                 raise ValueError("请填写需求并选择有效的优化参数。")
-            change=text(data.get("instruction"),1600)
+            change=checked_input(data.get("instruction"),1600)
             feedback = data.get("mode")=="feedback"
             if data.get("mode","compile") not in ("compile","feedback"):
                 raise ValueError("不支持的优化模式。")

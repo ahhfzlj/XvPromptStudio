@@ -88,8 +88,18 @@ def preview(store, raw, target, config):
 
 
 def skill_catalog(items):
-    rows = [{**{key:value for key,value in summary(item).items() if key!="source"},
-             **{k:item["metadata"][k][:320] for k in ("tags","examples") if item["metadata"].get(k)}} for item in items]
+    # Retrieval decides membership. Stable serialization avoids query-dependent permutations.
+    rows=[]
+    seen=set()
+    for item in sorted(items,key=lambda row:row["id"]):
+        if item["id"] in seen:
+            continue
+        seen.add(item["id"])
+        row={key:value for key,value in summary(item).items() if key!="source"}
+        if row["name"]==row["id"]:
+            del row["name"]
+        row.update({k:item["metadata"][k][:320] for k in ("tags","examples") if item["metadata"].get(k)})
+        rows.append(row)
     return "<available_skills>\n"+escape(json.dumps(rows,ensure_ascii=False,separators=(",",":")),quote=False)+"\n</available_skills>"
 
 

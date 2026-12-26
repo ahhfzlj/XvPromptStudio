@@ -52,9 +52,7 @@ test('XV-008B references, feedback, cancellation and private preferences', {time
     await width(1280);
     await send('Page.navigate',{url:url});
     await until(()=>run(()=>window.xvReady),'Xv ready');
-    const old=await fs.readFile(path.join(root,'build','.proof','xv007-baseline','web','index.html'),'utf8');
-    const ids=Array.from(old.matchAll(/\bid="([^"]+)"/g),row=>row[1]);
-    assert.equal(ids.length,73);
+    const ids=require('./desktop_ids.json');
     assert.deepEqual(await run(keys=>keys.filter(id=>!document.getElementById(id)),ids),[]);
     assert.equal(await run(()=>document.querySelectorAll('#navigation [data-view]').length),4);
     await run(async()=>{

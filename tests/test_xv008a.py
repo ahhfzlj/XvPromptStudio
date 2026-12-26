@@ -105,7 +105,9 @@ class SemanticTests(TestCase):
         self.route["skills"] = [selected("oversized")]
         result=self.compile("示例")
         self.assertNotIn("skill_resources",self.requests[-1][1])
-        self.assertEqual(result["activated_skills"][0]["id"],"oversized")
+        self.assertEqual(result["trace"]["skills_trace"]["selected"][0]["id"],"oversized")
+        self.assertEqual(result["activated_skills"],[])
+        self.assertEqual(result["matched_skills"],[])
         self.assertIn("安全容量",result["loaded_resources"][0]["status"])
         self.assertFalse(result["loaded_resources"][0]["complete"])
 
